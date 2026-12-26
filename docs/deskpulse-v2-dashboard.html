@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>jlc-zephyr | DeskPulse Round v2.0 圆形 AI 语音旋钮 硬件-软件协同仪表盘</title>
+<style>
+  :root {
+    --bg: #0b1220; --panel: #111a2e; --panel-2: #17233c; --border: #243454;
+    --text: #e6edf7; --muted: #93a4c3; --accent: #38bdf8; --green: #22c55e;
+    --amber: #f59e0b; --red: #ef4444; --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+          background: var(--bg); color: var(--text); line-height: 1.5; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px;
+            border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 24px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: .3px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .tag { display: inline-block; padding: 3px 10px; border-radius: 999px; background: rgba(56,189,248,.14);
+          color: var(--accent); font-size: 12px; font-weight: 600; border: 1px solid rgba(56,189,248,.35); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; margin-bottom: 28px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .kpi .lbl { color: var(--muted); font-size: 12px; }
+  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .kpi .val.ok { color: var(--green); }
+  .kpi .val.accent { color: var(--accent); }
+  .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 22px; }
+  h2 { margin: 0 0 14px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+  .audit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .audit-card { background: var(--panel-2); border: 1px solid var(--border); border-left: 4px solid var(--green);
+                 border-radius: 10px; padding: 12px 14px; }
+  .audit-card.warn { border-left-color: var(--amber); }
+  .audit-card.err { border-left-color: var(--red); }
+  .audit-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .audit-card p { margin: 4px 0 6px; font-size: 13px; color: var(--text); }
+  .evidence { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .badge.pass { background: rgba(34,197,94,.16); color: var(--green); }
+  .badge.warn { background: rgba(245,158,11,.18); color: var(--amber); }
+  .badge.err { background: rgba(239,68,68,.18); color: var(--red); }
+  .badge.info { background: rgba(167,139,250,.16); color: var(--purple); }
+  .rule-id { font-family: ui-monospace, monospace; font-size: 11px; color: var(--accent); }
+  .filters, .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  button.pill { background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
+                 border-radius: 999px; padding: 6px 13px; font-size: 12px; cursor: pointer; font-weight: 600; }
+  button.pill.active, button.pill:hover { background: rgba(56,189,248,.18); color: var(--accent); border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; background: rgba(255,255,255,.02); }
+  code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; color: #7dd3fc; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .delta-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .delta-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .delta-card h3 { margin: 0 0 8px; font-size: 13px; color: var(--accent); }
+  .delta-card ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>jlc-zephyr 硬件-软件协同验收仪表盘</h1>
+      <div class="subtitle">基准工程：DeskPulse Round v2.0 圆形 AI 语音旋钮（Ø 58.0 mm Circular (2-Layer FR-4, 46 Top + 22 Bot)） · 数据源：JLCEDA Pro `.enet` 网表</div>
+    </div>
+    <div><span class="tag">#嘉立创EDA AI生态热身赛</span></div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">原理图器件 / 网络</div><div class="val accent">68 / 52</div><div class="sub">重叠 = 0 · 单端悬空 = 0</div></div>
+    <div class="kpi"><div class="lbl">PCB 原生 DRC</div><div class="val ok">0 错误</div><div class="sub">8 大类全 passed · 飞线 = 0</div></div>
+    <div class="kpi"><div class="lbl">PCB 布线规模</div><div class="val">2143 线</div><div class="sub">217 过孔 · 双面 45° 倒角铺铜</div></div>
+    <div class="kpi"><div class="lbl">硅片电气红线审计</div><div class="val ok">10/10 PASS</div><div class="sub">ERROR = 0 (PSRAM / Strapping / ADC2)</div></div>
+    <div class="kpi"><div class="lbl">嘉立创基础库覆盖</div><div class="val accent">49/68</div><div class="sub">72.1% SMT 基础库 · 26 种料号</div></div>
+  </div>
+
+  <section>
+    <h2>1. ESP32-S3 硅片与电气红线自动审计（10/10 规则）</h2>
+    <div class="audit-grid"><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-PSRAM-01</span><strong>Octal PSRAM 保留引脚安全</strong></div><p>保留引脚 [35, 36, 37] 均保持未连接 (NC)。</p><div class="evidence">NC: GPIO35, NC: GPIO36, NC: GPIO37</div></div><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-STRAP-02</span><strong>Strapping 启动引脚全部合规</strong></div><p>启动配置脚均处于安全状态。</p><div class="evidence">IO0(BOOT_BTN, 带上拉电阻), IO3=NC, IO45=NC, IO46=NC</div></div><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-ADC-03</span><strong>模拟采样避开 Wi-Fi ADC2 冲突</strong></div><p>所有模拟检测通道均分配在 ADC1。</p><div class="evidence">IO1(ADC_LIGHT) 位于 Wi-Fi 安全的 ADC1</div></div><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-USBC-04</span><strong>USB-C CC1/CC2 Sink 下拉合规</strong></div><p>双路 CC 引脚均具备独立下拉电阻到 GND。</p><div class="evidence">USB_CC1 -&gt; 下拉电阻到 GND, USB_CC2 -&gt; 下拉电阻到 GND</div></div><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-I2C-05</span><strong>I2C 总线上拉完整</strong></div><p>SDA/SCL 均配置外部上拉电阻。</p><div class="evidence">I2C_SDA 上拉: R10, I2C_SCL 上拉: R11</div></div><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-NET-07</span><strong>全网表无单端悬空网络</strong></div><p>共 52 个命名网络，全部至少具备 2 个有效电气连接点。</p><div class="evidence">nets=52, components=68</div></div><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-PWR-08</span><strong>全电源轨去耦电容完整</strong></div><p>所有主要电源轨均配有对地滤波/去耦电容。</p><div class="evidence">VBUS_5V: 4颗 (C1,C17,C18,C2), 3V3: 9颗 (C19,C20,C21,C3,C4,C5,C6,C8,C9), LCD_3V3: 2颗 (C13,C14), LCD_1V8: 2颗 (C15,C16)</div></div><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-AUDIO-09</span><strong>I2S 功放独立 5V 供电与无爆音静音合规</strong></div><p>NS4168 独立取电 VBUS_5V 并配置 AMP_CTRL 下拉静音与差分输出。</p><div class="evidence">功放=U8, VDD=VBUS_5V(独立5V供电), AMP_CTRL=下拉静音防爆音, 差分喇叭输出=SPK_P/SPK_N</div></div><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-MIC-10</span><strong>数字 I2S MEMS 麦克风声道与使能合规</strong></div><p>MSM261S4030H0R 声道固定、CHIPEN 使能及 I2S 三线连接完整。</p><div class="evidence">麦克风=U7, L/R=GND(左声道), CHIPEN=3V3</div></div><div class="audit-card pass"><div class="audit-top"><span class="badge pass">PASS</span><span class="rule-id">HW-IOEXP-11</span><strong>TCA9534 I2C 地址 (0x20) 与开漏中断上拉合规</strong></div><p>地址引脚全部固定，开漏 INT# 已配 10k 外部上拉。</p><div class="evidence">U9 I2C地址=0x20, INT#=带3V3上拉电阻</div></div></div>
+  </section>
+
+  <section>
+    <h2>2. 跨 Wi-Fi MCU 换芯求解器（点击切换目标芯片）</h2>
+    <div class="tabs" id="mig-tabs"></div>
+    <div id="mig-content"></div>
+  </section>
+
+  <section>
+    <h2>3. ESP32-S3-WROOM-1-N16R8 交互式 41 引脚图（按子系统筛选）</h2>
+    <div class="filters" id="pin-filters"></div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>物理脚号</th><th>模组引脚名</th><th>原理图网络</th><th>子系统</th><th>对端连接器件</th></tr></thead>
+        <tbody id="pin-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. BOM 物料汇总与嘉立创 SMT 基础库分析</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>LCSC 编号</th><th>型号 / 参数</th><th>封装</th><th>数量</th><th>SMT 级别</th><th>位号列表</th></tr></thead>
+        <tbody><tr><td><code>C25804</code></td><td>0603WAF1002T5E</td><td><code>e3f79e48dac19f21</code></td><td><strong>17</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">R12, R13, R14, R15, R17, R18, R20, R21, R22, R23, R24, R4, R5, R6, R7, R8, R9</td></tr><tr><td><code>C14663</code></td><td>CC0603KRX7R9BB104</td><td><code>1b9703c4313edf02</code></td><td><strong>13</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">C10, C11, C12, C14, C16, C18, C19, C2, C21, C4, C6, C8, C9</td></tr><tr><td><code>C19702</code></td><td>CL10A106KP8NNNC</td><td><code>1b9703c4313edf02</code></td><td><strong>5</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">C1, C13, C17, C3, C5</td></tr><tr><td><code>C71858</code></td><td>轻触开关,2*4塑头,180G,行程0.15mm,贴片侧按</td><td><code>7239a24b76f9ae3a</code></td><td><strong>4</strong></td><td><span class="badge info">Extended</span></td><td class="muted">SW4, SW5, SW6, SW7</td></tr><tr><td><code>C15849</code></td><td>CL10A105KB8NNNC</td><td><code>1b9703c4313edf02</code></td><td><strong>3</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">C15, C20, C7</td></tr><tr><td><code>C21190</code></td><td>0603WAF1001T5E</td><td><code>e3f79e48dac19f21</code></td><td><strong>2</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">R19, R3</td></tr><tr><td><code>C23162</code></td><td>0603WAF4701T5E</td><td><code>e3f79e48dac19f21</code></td><td><strong>2</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">R10, R11</td></tr><tr><td><code>C23186</code></td><td>0603WAF5101T5E</td><td><code>e3f79e48dac19f21</code></td><td><strong>2</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">R1, R2</td></tr><tr><td><code>C318884</code></td><td>TS-1187A-B-A-B</td><td><code>ada34cda3806e284</code></td><td><strong>2</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">SW2, SW3</td></tr><tr><td><code>C9900014670</code></td><td>GH1.25-4P卧贴</td><td><code>0690e0af7b1f07cd</code></td><td><strong>2</strong></td><td><span class="badge info">Extended</span></td><td class="muted">J3, J4</td></tr><tr><td><code>C146233</code></td><td>ALS-PT19-315C/L177/TR8</td><td><code>b801fb7c9ff2d4c4</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">U5</td></tr><tr><td><code>C165948</code></td><td>TYPE-C-31-M-12</td><td><code>d3824989ad199a6c</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">J1</td></tr><tr><td><code>C179171</code></td><td>W25Q64JVSSIQ</td><td><code>b2f6d59751753522</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">U3</td></tr><tr><td><code>C2286</code></td><td>KT-0603R</td><td><code>edbb6e338ff0d5ec</code></td><td><strong>1</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">LED2</td></tr><tr><td><code>C2297</code></td><td>KT-0805G</td><td><code>3c98e5445b17ff7f</code></td><td><strong>1</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">LED1</td></tr><tr><td><code>C236671</code></td><td>ME6211C18M5G-N</td><td><code>53785df4f452506d</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">U6</td></tr><tr><td><code>C2687287</code></td><td>EC11E1534441</td><td><code>ab99aa13467491cf</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">SW1</td></tr><tr><td><code>C2840615</code></td><td>MSM261S4030H0R</td><td><code>760200fe2bf7b3d1</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">U7</td></tr><tr><td><code>C2911695</code></td><td>FPC-1MM-16P下接翻盖</td><td><code>4958a1cb727f4b22</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">J2</td></tr><tr><td><code>C2913202</code></td><td>ESP32-S3-WROOM-1-N16R8</td><td><code>a4e657165abf0995</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">U1</td></tr><tr><td><code>C5122001</code></td><td>AO3401A</td><td><code>87048511b7a21374</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">Q2</td></tr><tr><td><code>C6186</code></td><td>AMS1117-3.3</td><td><code>dba17afdf36937c5</code></td><td><strong>1</strong></td><td><span class="badge pass">Basic</span></td><td class="muted">U2</td></tr><tr><td><code>C77361</code></td><td>SHT30-DIS-B2.5KS</td><td><code>d95b1bb5afa9d1e1</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">U4</td></tr><tr><td><code>C783615</code></td><td>TCA9534PWR</td><td><code>b8e17aeb9ec51bc8</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">U9</td></tr><tr><td><code>C910588</code></td><td>NS4168</td><td><code>f70524ba6e4ce082</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">U8</td></tr><tr><td><code>C9900014668</code></td><td>GH1.25-2P卧贴</td><td><code>937a33b73d931d0f</code></td><td><strong>1</strong></td><td><span class="badge info">Extended</span></td><td class="muted">J5</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script>
+const PINS = [{"pin": "1", "name": "GND", "net": "GND", "sub": "Power", "peers": "C1.1, C10.1, C11.1, C12.1, C13.1, C14.1 …"}, {"pin": "2", "name": "3V3", "net": "3V3", "sub": "Power", "peers": "C19.2, C20.2, C21.2, C3.2, C4.2, C5.2 …"}, {"pin": "3", "name": "EN", "net": "ESP_EN", "sub": "Power", "peers": "C7.2, R4.1, SW2.1, SW2.2"}, {"pin": "4", "name": "IO4", "net": "I2C_SDA", "sub": "I2C", "peers": "J2.13, J4.3, R10.1, U4.1, U9.15"}, {"pin": "5", "name": "IO5", "net": "I2C_SCL", "sub": "I2C", "peers": "J2.14, J4.4, R11.1, U4.4, U9.14"}, {"pin": "6", "name": "IO6", "net": "I2S_BCLK", "sub": "Audio/I2S", "peers": "U7.6, U8.3"}, {"pin": "7", "name": "IO7", "net": "I2S_WS", "sub": "Audio/I2S", "peers": "U7.3, U8.2"}, {"pin": "8", "name": "IO15", "net": "LCD_TE_BLK", "sub": "Display/Touch", "peers": "J2.12"}, {"pin": "9", "name": "IO16", "net": "ENC_B", "sub": "EC11", "peers": "C12.2, R14.1, SW1.B"}, {"pin": "10", "name": "IO17", "net": "IOEXP_INT", "sub": "IO Expander", "peers": "R20.1, U9.13"}, {"pin": "11", "name": "IO18", "net": "LCD_CS", "sub": "Display/Touch", "peers": "J2.5"}, {"pin": "12", "name": "IO8", "net": "I2S_MIC_SD", "sub": "Audio/I2S", "peers": "U7.7"}, {"pin": "13", "name": "IO19", "net": "USB_DM", "sub": "USB/UART", "peers": "J1.A7, J1.B7"}, {"pin": "14", "name": "IO20", "net": "USB_DP", "sub": "USB/UART", "peers": "J1.A6, J1.B6"}, {"pin": "15", "name": "IO3", "net": "NC", "sub": "NC", "peers": ""}, {"pin": "16", "name": "IO46", "net": "NC", "sub": "NC", "peers": ""}, {"pin": "17", "name": "IO9", "net": "I2S_SPK_SD", "sub": "Audio/I2S", "peers": "U8.4"}, {"pin": "18", "name": "IO10", "net": "FLASH_CS", "sub": "SPI Flash", "peers": "R7.1, U3.1"}, {"pin": "19", "name": "IO11", "net": "FLASH_MOSI", "sub": "SPI Flash", "peers": "U3.5"}, {"pin": "20", "name": "IO12", "net": "FLASH_SCK", "sub": "SPI Flash", "peers": "U3.6"}, {"pin": "21", "name": "IO13", "net": "FLASH_MISO", "sub": "SPI Flash", "peers": "U3.2"}, {"pin": "22", "name": "IO14", "net": "BTN_PTT", "sub": "Buttons/LED", "peers": "R6.1, SW4.1"}, {"pin": "23", "name": "IO21", "net": "LCD_SCK", "sub": "Display/Touch", "peers": "J2.6"}, {"pin": "24", "name": "IO47", "net": "LCD_D0", "sub": "Display/Touch", "peers": "J2.7"}, {"pin": "25", "name": "IO48", "net": "LCD_D1", "sub": "Display/Touch", "peers": "J2.8"}, {"pin": "26", "name": "IO45", "net": "NC", "sub": "NC", "peers": ""}, {"pin": "27", "name": "IO0", "net": "BOOT_BTN", "sub": "Buttons/LED", "peers": "R5.1, SW3.1, SW3.2"}, {"pin": "28", "name": "IO35", "net": "NC", "sub": "NC", "peers": ""}, {"pin": "29", "name": "IO36", "net": "NC", "sub": "NC", "peers": ""}, {"pin": "30", "name": "IO37", "net": "NC", "sub": "NC", "peers": ""}, {"pin": "31", "name": "IO38", "net": "LCD_D2", "sub": "Display/Touch", "peers": "J2.9"}, {"pin": "32", "name": "IO39", "net": "LCD_D3", "sub": "Display/Touch", "peers": "J2.10"}, {"pin": "33", "name": "IO40", "net": "TP_INT", "sub": "Display/Touch", "peers": "J2.15"}, {"pin": "34", "name": "IO41", "net": "ENC_SW", "sub": "EC11", "peers": "R15.1, SW1.D"}, {"pin": "35", "name": "IO42", "net": "AMP_CTRL", "sub": "Audio/I2S", "peers": "R21.2, U8.1"}, {"pin": "36", "name": "RXD0", "net": "UART0_RX", "sub": "USB/UART", "peers": "J3.4"}, {"pin": "37", "name": "TXD0", "net": "UART0_TX", "sub": "USB/UART", "peers": "J3.3"}, {"pin": "38", "name": "IO2", "net": "ENC_A", "sub": "EC11", "peers": "C11.2, R13.1, SW1.A"}, {"pin": "39", "name": "IO1", "net": "ADC_LIGHT", "sub": "ADC", "peers": "C10.2, R12.2, U5.2"}, {"pin": "40", "name": "GND", "net": "GND", "sub": "Power", "peers": "C1.1, C10.1, C11.1, C12.1, C13.1, C14.1 …"}, {"pin": "41", "name": "GND", "net": "GND", "sub": "Power", "peers": "C1.1, C10.1, C11.1, C12.1, C13.1, C14.1 …"}];
+const PLANS = [{"id": "esp32c6", "name": "ESP32-C6-WROOM-1-N8", "vendor": "Espressif", "arch": "RISC-V RV32IMAC 160MHz", "wifi": "Wi-Fi 6 (802.11ax 2.4GHz)", "board": "esp32c6_devkitc", "feasibility": "NEEDS_IO_MITIGATION", "mapped": 26, "total": 30, "hwDeltas": ["目标芯片 ESP32-C6-WROOM-1-N8 仅提供 1 路通用 SPI：W25Q64 与屏幕需共用 SPI2（共享 SCK/MOSI/MISO + 独立双 CS）。", "目标芯片不支持硬件 QSPI 屏显：J2 的 LCD_D2 / LCD_D3 悬空，屏幕降级为 4 线 SPI 模式（兼容 ST7789 / ST77916 4-wire SPI）。", "目标芯片无 8MB Octal PSRAM，需依赖片内 512KB SRAM 分块渲染（Double Partial Buffer）。", "引脚数量缺口 2 路（需 26 路 GPIO，目标仅 24 路）：方案 A（零增量成本）利用原生 USB-Serial 替代 UART0 排针释放 2 路 GPIO 或将 LCD_PWR_EN 常通释放 1 路；方案 B（全功能保留）在现有 I2C0 总线挂载 1 颗低成本 IO 扩展芯片（如 TCA9534 / XL9555）托管慢速控制脚。"], "zephyrDeltas": ["将 &spi3 合并至 &spi2，并在 &spi2 的 cs-gpios 中为 W25Q64 (@0) 与屏幕 (@1) 分配双片选。", "显示驱动切换为 4-wire MIPI-DBI SPI，刷新帧率较 QSPI 降低约 3-4 倍，建议开启 LVGL 局部刷新。", "Kconfig 中关闭 CONFIG_ESP_SPIRAM，配置 CONFIG_LV_Z_VDB_SIZE=10（约 20-30KB 渲染缓冲）。", "若选方案 A：关闭 uart0 排针或移除 lcd-power-regulator；若选方案 B：在 &i2c0 下新增 ti,tca9534 节点即可无缝复用原 GPIO 语义。"], "remaps": [{"net": "BOOT_BTN", "domain": "GPIO", "src": "GPIO0", "dst": "GPIO7", "status": "MAPPED", "note": ""}, {"net": "ADC_LIGHT", "domain": "ADC", "src": "GPIO1", "dst": "GPIO0", "status": "MAPPED", "note": "Wi-Fi 安全 ADC 通道"}, {"net": "ENC_A", "domain": "QDEC", "src": "GPIO2", "dst": "GPIO10", "status": "MAPPED", "note": ""}, {"net": "I2C_SDA", "domain": "I2C", "src": "GPIO4", "dst": "GPIO11", "status": "MAPPED", "note": ""}, {"net": "I2C_SCL", "domain": "I2C", "src": "GPIO5", "dst": "GPIO14", "status": "MAPPED", "note": ""}, {"net": "I2S_BCLK", "domain": "I2S_AUDIO", "src": "GPIO6", "dst": "GPIO18", "status": "MAPPED", "note": ""}, {"net": "I2S_WS", "domain": "I2S_AUDIO", "src": "GPIO7", "dst": "GPIO19", "status": "MAPPED", "note": ""}, {"net": "I2S_MIC_SD", "domain": "I2S_AUDIO", "src": "GPIO8", "dst": "GPIO20", "status": "MAPPED", "note": ""}, {"net": "I2S_SPK_SD", "domain": "I2S_AUDIO", "src": "GPIO9", "dst": "GPIO21", "status": "MAPPED", "note": ""}, {"net": "FLASH_CS", "domain": "FLASH_SPI", "src": "GPIO10", "dst": "GPIO22", "status": "MAPPED", "note": ""}, {"net": "FLASH_MOSI", "domain": "FLASH_SPI", "src": "GPIO11", "dst": "GPIO23", "status": "MAPPED", "note": "复用 SPI2 时钟/数据"}, {"net": "FLASH_SCK", "domain": "FLASH_SPI", "src": "GPIO12", "dst": "GPIO8", "status": "MAPPED", "note": "复用 SPI2 时钟/数据; 位于目标芯片 Strapping 脚（需核验上下拉）"}, {"net": "FLASH_MISO", "domain": "FLASH_SPI", "src": "GPIO13", "dst": "GPIO9", "status": "MAPPED", "note": "位于目标芯片 Strapping 脚（需核验上下拉）"}, {"net": "BTN_PTT", "domain": "GPIO", "src": "GPIO14", "dst": "GPIO15", "status": "MAPPED", "note": "位于目标芯片 Strapping 脚（需核验上下拉）"}, {"net": "LCD_TE_BLK", "domain": "DISPLAY_QSPI", "src": "GPIO15", "dst": "GPIO1", "status": "MAPPED", "note": ""}, {"net": "ENC_B", "domain": "QDEC", "src": "GPIO16", "dst": "GPIO2", "status": "MAPPED", "note": ""}, {"net": "IOEXP_INT", "domain": "IOEXP", "src": "GPIO17", "dst": "GPIO3", "status": "MAPPED", "note": ""}, {"net": "LCD_CS", "domain": "DISPLAY_QSPI", "src": "GPIO18", "dst": "GPIO6", "status": "MAPPED", "note": ""}, {"net": "USB_DM", "domain": "USB", "src": "GPIO19", "dst": "GPIO12", "status": "MAPPED", "note": "Native USB D-"}, {"net": "USB_DP", "domain": "USB", "src": "GPIO20", "dst": "GPIO13", "status": "MAPPED", "note": "Native USB D+"}, {"net": "LCD_SCK", "domain": "DISPLAY_QSPI", "src": "GPIO21", "dst": "复用 FLASH_SCK (GPIO8)", "status": "SHARED_BUS", "note": "单 SPI 控制器共用 SCK/MOSI"}, {"net": "LCD_D2", "domain": "DISPLAY_QSPI", "src": "GPIO38", "dst": "NC (4-wire SPI 模式省略)", "status": "DROPPED", "note": "降级 4 线 SPI，释放引脚"}, {"net": "LCD_D3", "domain": "DISPLAY_QSPI", "src": "GPIO39", "dst": "NC (4-wire SPI 模式省略)", "status": "DROPPED", "note": "降级 4 线 SPI，释放引脚"}, {"net": "TP_INT", "domain": "TOUCH", "src": "GPIO40", "dst": "GPIO4", "status": "MAPPED", "note": "位于目标芯片 Strapping 脚（需核验上下拉）"}, {"net": "ENC_SW", "domain": "QDEC", "src": "GPIO41", "dst": "GPIO5", "status": "MAPPED", "note": "位于目标芯片 Strapping 脚（需核验上下拉）"}, {"net": "AMP_CTRL", "domain": "I2S_AUDIO", "src": "GPIO42", "dst": "UNMAPPED", "status": "DROPPED", "note": "目标芯片 GPIO 总数不足"}, {"net": "UART0_TX", "domain": "UART", "src": "GPIO43", "dst": "GPIO16", "status": "MAPPED", "note": "UART0 TX"}, {"net": "UART0_RX", "domain": "UART", "src": "GPIO44", "dst": "GPIO17", "status": "MAPPED", "note": "UART0 RX"}, {"net": "LCD_D0", "domain": "DISPLAY_QSPI", "src": "GPIO47", "dst": "复用 FLASH_MOSI (GPIO23)", "status": "SHARED_BUS", "note": "单 SPI 控制器共用 SCK/MOSI"}, {"net": "LCD_D1", "domain": "DISPLAY_QSPI", "src": "GPIO48", "dst": "UNMAPPED", "status": "DROPPED", "note": "目标芯片 GPIO 总数不足"}]}, {"id": "rw612", "name": "NXP RW612 (Tri-Radio Wi-Fi 6)", "vendor": "NXP", "arch": "Arm Cortex-M33 260MHz + TrustZone", "wifi": "Wi-Fi 6 Dual-Band (2.4/5GHz)", "board": "frdm_rw612", "feasibility": "DROP_IN_COMPATIBLE", "mapped": 30, "total": 30, "hwDeltas": ["无需裁剪外设或合并总线，所有 30 路信号与 QSPI/PSRAM 能力 1:1 平移。"], "zephyrDeltas": ["得益于 Zephyr 统一设备模型，上层应用代码（SHT30/SPI-NOR/EC11/LVGL/Wi-Fi Socket）零修改，仅切换 board=frdm_rw612 与对应 pinctrl/overlay。"], "remaps": [{"net": "BOOT_BTN", "domain": "GPIO", "src": "GPIO0", "dst": "GPIO4", "status": "MAPPED", "note": ""}, {"net": "ADC_LIGHT", "domain": "ADC", "src": "GPIO1", "dst": "GPIO42", "status": "MAPPED", "note": "Wi-Fi 安全 ADC 通道"}, {"net": "ENC_A", "domain": "QDEC", "src": "GPIO2", "dst": "GPIO5", "status": "MAPPED", "note": ""}, {"net": "I2C_SDA", "domain": "I2C", "src": "GPIO4", "dst": "GPIO6", "status": "MAPPED", "note": ""}, {"net": "I2C_SCL", "domain": "I2C", "src": "GPIO5", "dst": "GPIO7", "status": "MAPPED", "note": ""}, {"net": "I2S_BCLK", "domain": "I2S_AUDIO", "src": "GPIO6", "dst": "GPIO8", "status": "MAPPED", "note": ""}, {"net": "I2S_WS", "domain": "I2S_AUDIO", "src": "GPIO7", "dst": "GPIO9", "status": "MAPPED", "note": ""}, {"net": "I2S_MIC_SD", "domain": "I2S_AUDIO", "src": "GPIO8", "dst": "GPIO10", "status": "MAPPED", "note": ""}, {"net": "I2S_SPK_SD", "domain": "I2S_AUDIO", "src": "GPIO9", "dst": "GPIO11", "status": "MAPPED", "note": ""}, {"net": "FLASH_CS", "domain": "FLASH_SPI", "src": "GPIO10", "dst": "GPIO12", "status": "MAPPED", "note": ""}, {"net": "FLASH_MOSI", "domain": "FLASH_SPI", "src": "GPIO11", "dst": "GPIO13", "status": "MAPPED", "note": ""}, {"net": "FLASH_SCK", "domain": "FLASH_SPI", "src": "GPIO12", "dst": "GPIO14", "status": "MAPPED", "note": ""}, {"net": "FLASH_MISO", "domain": "FLASH_SPI", "src": "GPIO13", "dst": "GPIO15", "status": "MAPPED", "note": ""}, {"net": "BTN_PTT", "domain": "GPIO", "src": "GPIO14", "dst": "GPIO16", "status": "MAPPED", "note": ""}, {"net": "LCD_TE_BLK", "domain": "DISPLAY_QSPI", "src": "GPIO15", "dst": "GPIO17", "status": "MAPPED", "note": ""}, {"net": "ENC_B", "domain": "QDEC", "src": "GPIO16", "dst": "GPIO18", "status": "MAPPED", "note": ""}, {"net": "IOEXP_INT", "domain": "IOEXP", "src": "GPIO17", "dst": "GPIO19", "status": "MAPPED", "note": ""}, {"net": "LCD_CS", "domain": "DISPLAY_QSPI", "src": "GPIO18", "dst": "GPIO20", "status": "MAPPED", "note": ""}, {"net": "USB_DM", "domain": "USB", "src": "GPIO19", "dst": "USB_DM (专用脚)", "status": "DEDICATED", "note": "独立原生 USB 物理引脚，节省 GPIO"}, {"net": "USB_DP", "domain": "USB", "src": "GPIO20", "dst": "USB_DP (专用脚)", "status": "DEDICATED", "note": "独立原生 USB 物理引脚，节省 GPIO"}, {"net": "LCD_SCK", "domain": "DISPLAY_QSPI", "src": "GPIO21", "dst": "GPIO21", "status": "MAPPED", "note": ""}, {"net": "LCD_D2", "domain": "DISPLAY_QSPI", "src": "GPIO38", "dst": "GPIO22", "status": "MAPPED", "note": ""}, {"net": "LCD_D3", "domain": "DISPLAY_QSPI", "src": "GPIO39", "dst": "GPIO23", "status": "MAPPED", "note": ""}, {"net": "TP_INT", "domain": "TOUCH", "src": "GPIO40", "dst": "GPIO24", "status": "MAPPED", "note": ""}, {"net": "ENC_SW", "domain": "QDEC", "src": "GPIO41", "dst": "GPIO25", "status": "MAPPED", "note": ""}, {"net": "AMP_CTRL", "domain": "I2S_AUDIO", "src": "GPIO42", "dst": "GPIO26", "status": "MAPPED", "note": ""}, {"net": "UART0_TX", "domain": "UART", "src": "GPIO43", "dst": "GPIO3", "status": "MAPPED", "note": "UART0 TX"}, {"net": "UART0_RX", "domain": "UART", "src": "GPIO44", "dst": "GPIO2", "status": "MAPPED", "note": "UART0 RX"}, {"net": "LCD_D0", "domain": "DISPLAY_QSPI", "src": "GPIO47", "dst": "GPIO27", "status": "MAPPED", "note": ""}, {"net": "LCD_D1", "domain": "DISPLAY_QSPI", "src": "GPIO48", "dst": "GPIO28", "status": "MAPPED", "note": ""}]}, {"id": "nrf5340_nrf7002", "name": "Nordic nRF5340 + nRF7002 (Wi-Fi 6 Companion)", "vendor": "Nordic Semiconductor", "arch": "Dual Arm Cortex-M33 (128MHz + 64MHz)", "wifi": "Wi-Fi 6 Dual-Band (via nRF7002 QSPI)", "board": "nrf7002dk/nrf5340/cpuapp", "feasibility": "COMPATIBLE_WITH_BUS_SHARING", "mapped": 30, "total": 30, "hwDeltas": ["目标芯片无 8MB Octal PSRAM，需依赖片内 512KB SRAM 分块渲染（Double Partial Buffer）。"], "zephyrDeltas": ["Kconfig 中关闭 CONFIG_ESP_SPIRAM，配置 CONFIG_LV_Z_VDB_SIZE=10（约 20-30KB 渲染缓冲）。", "得益于 Zephyr 统一设备模型，上层应用代码（SHT30/SPI-NOR/EC11/LVGL/Wi-Fi Socket）零修改，仅切换 board=nrf7002dk/nrf5340/cpuapp 与对应 pinctrl/overlay。"], "remaps": [{"net": "BOOT_BTN", "domain": "GPIO", "src": "GPIO0", "dst": "GPIO0", "status": "MAPPED", "note": ""}, {"net": "ADC_LIGHT", "domain": "ADC", "src": "GPIO1", "dst": "GPIO4", "status": "MAPPED", "note": "Wi-Fi 安全 ADC 通道"}, {"net": "ENC_A", "domain": "QDEC", "src": "GPIO2", "dst": "GPIO1", "status": "MAPPED", "note": ""}, {"net": "I2C_SDA", "domain": "I2C", "src": "GPIO4", "dst": "GPIO2", "status": "MAPPED", "note": ""}, {"net": "I2C_SCL", "domain": "I2C", "src": "GPIO5", "dst": "GPIO3", "status": "MAPPED", "note": ""}, {"net": "I2S_BCLK", "domain": "I2S_AUDIO", "src": "GPIO6", "dst": "GPIO8", "status": "MAPPED", "note": ""}, {"net": "I2S_WS", "domain": "I2S_AUDIO", "src": "GPIO7", "dst": "GPIO9", "status": "MAPPED", "note": ""}, {"net": "I2S_MIC_SD", "domain": "I2S_AUDIO", "src": "GPIO8", "dst": "GPIO10", "status": "MAPPED", "note": ""}, {"net": "I2S_SPK_SD", "domain": "I2S_AUDIO", "src": "GPIO9", "dst": "GPIO11", "status": "MAPPED", "note": ""}, {"net": "FLASH_CS", "domain": "FLASH_SPI", "src": "GPIO10", "dst": "GPIO12", "status": "MAPPED", "note": ""}, {"net": "FLASH_MOSI", "domain": "FLASH_SPI", "src": "GPIO11", "dst": "GPIO19", "status": "MAPPED", "note": ""}, {"net": "FLASH_SCK", "domain": "FLASH_SPI", "src": "GPIO12", "dst": "GPIO21", "status": "MAPPED", "note": ""}, {"net": "FLASH_MISO", "domain": "FLASH_SPI", "src": "GPIO13", "dst": "GPIO23", "status": "MAPPED", "note": ""}, {"net": "BTN_PTT", "domain": "GPIO", "src": "GPIO14", "dst": "GPIO24", "status": "MAPPED", "note": ""}, {"net": "LCD_TE_BLK", "domain": "DISPLAY_QSPI", "src": "GPIO15", "dst": "GPIO29", "status": "MAPPED", "note": ""}, {"net": "ENC_B", "domain": "QDEC", "src": "GPIO16", "dst": "GPIO30", "status": "MAPPED", "note": ""}, {"net": "IOEXP_INT", "domain": "IOEXP", "src": "GPIO17", "dst": "GPIO31", "status": "MAPPED", "note": ""}, {"net": "LCD_CS", "domain": "DISPLAY_QSPI", "src": "GPIO18", "dst": "GPIO32", "status": "MAPPED", "note": ""}, {"net": "USB_DM", "domain": "USB", "src": "GPIO19", "dst": "USB_DM (专用脚)", "status": "DEDICATED", "note": "独立原生 USB 物理引脚，节省 GPIO"}, {"net": "USB_DP", "domain": "USB", "src": "GPIO20", "dst": "USB_DP (专用脚)", "status": "DEDICATED", "note": "独立原生 USB 物理引脚，节省 GPIO"}, {"net": "LCD_SCK", "domain": "DISPLAY_QSPI", "src": "GPIO21", "dst": "GPIO33", "status": "MAPPED", "note": ""}, {"net": "LCD_D2", "domain": "DISPLAY_QSPI", "src": "GPIO38", "dst": "GPIO34", "status": "MAPPED", "note": ""}, {"net": "LCD_D3", "domain": "DISPLAY_QSPI", "src": "GPIO39", "dst": "GPIO35", "status": "MAPPED", "note": ""}, {"net": "TP_INT", "domain": "TOUCH", "src": "GPIO40", "dst": "GPIO36", "status": "MAPPED", "note": ""}, {"net": "ENC_SW", "domain": "QDEC", "src": "GPIO41", "dst": "GPIO37", "status": "MAPPED", "note": ""}, {"net": "AMP_CTRL", "domain": "I2S_AUDIO", "src": "GPIO42", "dst": "GPIO38", "status": "MAPPED", "note": ""}, {"net": "UART0_TX", "domain": "UART", "src": "GPIO43", "dst": "GPIO20", "status": "MAPPED", "note": "UART0 TX"}, {"net": "UART0_RX", "domain": "UART", "src": "GPIO44", "dst": "GPIO22", "status": "MAPPED", "note": "UART0 RX"}, {"net": "LCD_D0", "domain": "DISPLAY_QSPI", "src": "GPIO47", "dst": "GPIO39", "status": "MAPPED", "note": ""}, {"net": "LCD_D1", "domain": "DISPLAY_QSPI", "src": "GPIO48", "dst": "GPIO40", "status": "MAPPED", "note": ""}]}];
+
+// 1. Pinout filterable table
+const subs = ['All', ...Array.from(new Set(PINS.map(p => p.sub)))];
+let activeSub = 'All';
+const filterBox = document.getElementById('pin-filters');
+const pinBody = document.getElementById('pin-tbody');
+function renderPins() {
+  filterBox.innerHTML = subs.map(s =>
+    `<button class="pill ${s === activeSub ? 'active' : ''}" onclick="setSub('${s}')">${s} (${s === 'All' ? PINS.length : PINS.filter(p => p.sub === s).length})</button>`
+  ).join('');
+  const list = activeSub === 'All' ? PINS : PINS.filter(p => p.sub === activeSub);
+  pinBody.innerHTML = list.map(p =>
+    `<tr><td><code>${p.pin}</code></td><td><code>${p.name}</code></td><td><code>${p.net}</code></td>` +
+    `<td><span class="badge ${p.sub === 'NC' ? 'info' : 'pass'}">${p.sub}</span></td><td class="muted">${p.peers || 'No-Connect'}</td></tr>`
+  ).join('');
+}
+window.setSub = (s) => { activeSub = s; renderPins(); };
+renderPins();
+
+// 2. Cross-Wi-Fi MCU Migration Tabs
+let activePlan = PLANS[0]?.id || '';
+const tabBox = document.getElementById('mig-tabs');
+const migBox = document.getElementById('mig-content');
+const feasLabel = {
+  DROP_IN_COMPATIBLE: ['pass', '1:1 完整平移'],
+  COMPATIBLE_WITH_BUS_SHARING: ['warn', '轻微裁剪/复用可迁移'],
+  NEEDS_IO_MITIGATION: ['warn', '需 1-2 脚裁剪或 I2C 扩展'],
+  BLOCKED: ['err', '存在硬阻断']
+};
+function renderMigration() {
+  tabBox.innerHTML = PLANS.map(p =>
+    `<button class="pill ${p.id === activePlan ? 'active' : ''}" onclick="setPlan('${p.id}')">${p.name} (${p.mapped}/${p.total})</button>`
+  ).join('');
+  const p = PLANS.find(x => x.id === activePlan) || PLANS[0];
+  if (!p) return;
+  const [cls, lbl] = feasLabel[p.feasibility] || ['info', p.feasibility];
+  migBox.innerHTML = `
+    <div style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <span class="badge ${cls}">${lbl}</span>
+      <strong>${p.name}</strong>
+      <span class="muted">${p.arch} · ${p.wifi} · Zephyr Board: <code>${p.board}</code></span>
+    </div>
+    <div class="delta-box">
+      <div class="delta-card"><h3>硬件与原理图改动</h3><ul>${p.hwDeltas.map(d => `<li>${d}</li>`).join('')}</ul></div>
+      <div class="delta-card"><h3>Zephyr 设备树与固件改动</h3><ul>${p.zephyrDeltas.map(d => `<li>${d}</li>`).join('')}</ul></div>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>网络</th><th>功能域</th><th>原 ESP32-S3</th><th>目标引脚</th><th>状态</th><th>说明</th></tr></thead>
+      <tbody>${p.remaps.map(r => {
+        const sCls = r.status === 'MAPPED' || r.status === 'DEDICATED' ? 'pass' : (r.status === 'SHARED_BUS' ? 'warn' : 'err');
+        return `<tr><td><code>${r.net}</code></td><td class="muted">${r.domain}</td><td><code>${r.src}</code></td><td><code>${r.dst}</code></td><td><span class="badge ${sCls}">${r.status}</span></td><td class="muted">${r.note}</td></tr>`;
+      }).join('')}</tbody>
+    </table></div>`;
+}
+window.setPlan = (id) => { activePlan = id; renderMigration(); };
+renderMigration();
+</script>
+</body>
+</html>

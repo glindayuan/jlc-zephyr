@@ -1,0 +1,70 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * AUTO-SYNTHESIZED BY jlc-zephyr migrate FROM REAL SCHEMATIC NETLIST
+ * Migration: esp32s3 -> ESP32-C6-WROOM-1-N8 (esp32c6_devkitc)
+ * Feasibility: NEEDS_IO_MITIGATION (26/30 signals)
+ * Key Deltas:
+ *   - 目标芯片 ESP32-C6-WROOM-1-N8 仅提供 1 路通用 SPI：W25Q64 与屏幕需共用 SPI2（共享 SCK/MOSI/MISO + 独立双 CS）。
+ *   - 目标芯片不支持硬件 QSPI 屏显：J2 的 LCD_D2 / LCD_D3 悬空，屏幕降级为 4 线 SPI 模式（兼容 ST7789 / ST77916 4-wire SPI）。
+ *   - 目标芯片无 8MB Octal PSRAM，需依赖片内 512KB SRAM 分块渲染（Double Partial Buffer）。
+ *   - 引脚数量缺口 2 路（需 26 路 GPIO，目标仅 24 路）：方案 A（零增量成本）利用原生 USB-Serial 替代 UART0 排针释放 2 路 GPIO 或将 LCD_PWR_EN 常通释放 1 路；方案 B（全功能保留）在现有 I2C0 总线挂载 1 颗低成本 IO 扩展芯片（如 TCA9534 / XL9555）托管慢速控制脚。
+ */
+
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+
+/ {
+	aliases {
+		ambient-temp0 = &sht30;
+		qdec0 = &ec11_encoder;
+		spi-flash0 = &w25q64;
+	};
+
+	lcd_power_reg: lcd-power-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "lcd_3v3_1v8_rail";
+		enable-gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+		startup-delay-us = <5000>;
+		regulator-boot-on;
+	};
+
+	ec11_encoder: qdec {
+		compatible = "gpio-qdec";
+		gpios = <&gpio0 10 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>,
+			<&gpio0 2 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		steps-per-period = <4>;
+		zephyr,axis = <INPUT_REL_WHEEL>;
+		sample-time-us = <2000>;
+		idle-timeout-ms = <200>;
+	};
+};
+
+&i2c0 {
+	status = "okay";
+
+	sht30: sht3xd@44 {
+		compatible = "sensirion,sht3xd";
+		reg = <0x44>;
+	};
+
+	touch_cst816: cst816s@15 {
+		compatible = "hynitron,cst816s";
+		reg = <0x15>;
+		irq-gpios = <&gpio0 4 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		rst-gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+	};
+};
+
+&spi2 {
+	status = "okay";
+	cs-gpios = <&gpio0 22 GPIO_ACTIVE_LOW>,
+		   <&gpio0 6 GPIO_ACTIVE_LOW>;
+
+	w25q64: w25q64jv@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <40000000>;
+		size = <0x4000000>;
+		jedec-id = [ef 40 17];
+	};
+};

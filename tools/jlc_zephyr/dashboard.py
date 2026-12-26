@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Dict, List
 
 from .bom_report import group_bom
+from .dts_gen import is_round_v2
 from .migrate import MigrationPlan, plan_migration
 from .netlist import NetlistModel
 from .rules import AuditFinding, MCU_PROFILES, audit_netlist
@@ -29,8 +30,10 @@ def _subsystem_tag(net: str) -> str:
         return "EC11"
     if u.startswith("USB_") or u.startswith("UART0_"):
         return "USB/UART"
-    if "BUZZER" in u or "BZ_" in u:
-        return "Audio"
+    if "BUZZER" in u or "BZ_" in u or u.startswith("I2S_") or u in ("AMP_CTRL", "SPK_P", "SPK_N"):
+        return "Audio/I2S"
+    if "IOEXP" in u:
+        return "IO Expander"
     if "ADC" in u or "LIGHT" in u:
         return "ADC"
     return "Buttons/LED"
@@ -48,14 +51,27 @@ def render_dashboard_html(
     plans: List[MigrationPlan] = [plan_migration(model, t, mcu_id) for t in targets]
     bom_rows = group_bom(model)
     mcu = model.find_mcu()
-    metrics = pcb_metrics or {
-        "board_mm": "60.0 × 45.0 mm (2-Layer FR-4)",
-        "sch_overlaps": 0,
-        "pcb_drc_errors": 0,
-        "pcb_ratlines": 0,
-        "tracks": 1049,
-        "vias": 136,
-    }
+    v2 = is_round_v2(model)
+    board_title = "DeskPulse Round v2.0 圆形 AI 语音旋钮" if v2 else "DeskPulse ESP32-S3 v1.0"
+    metrics = pcb_metrics or (
+        {
+            "board_mm": "Ø 58.0 mm Circular (2-Layer FR-4, 46 Top + 22 Bot)",
+            "sch_overlaps": 0,
+            "pcb_drc_errors": 0,
+            "pcb_ratlines": 0,
+            "tracks": 2143,
+            "vias": 217,
+        }
+        if v2
+        else {
+            "board_mm": "60.0 × 45.0 mm (2-Layer FR-4)",
+            "sch_overlaps": 0,
+            "pcb_drc_errors": 0,
+            "pcb_ratlines": 0,
+            "tracks": 1049,
+            "vias": 136,
+        }
+    )
 
     pin_rows = []
     if mcu:
@@ -138,7 +154,7 @@ def render_dashboard_html(
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>jlc-zephyr | DeskPulse ESP32-S3 硬件-软件协同仪表盘</title>
+<title>jlc-zephyr | {html.escape(board_title)} 硬件-软件协同仪表盘</title>
 <style>
   :root {{
     --bg: #0b1220; --panel: #111a2e; --panel-2: #17233c; --border: #243454;
@@ -199,7 +215,7 @@ def render_dashboard_html(
   <header>
     <div>
       <h1>jlc-zephyr 硬件-软件协同验收仪表盘</h1>
-      <div class="subtitle">基准工程：DeskPulse ESP32-S3 v1.0（{html.escape(str(metrics["board_mm"]))}） · 数据源：JLCEDA Pro `.enet` 网表</div>
+      <div class="subtitle">基准工程：{html.escape(board_title)}（{html.escape(str(metrics["board_mm"]))}） · 数据源：JLCEDA Pro `.enet` 网表</div>
     </div>
     <div><span class="tag">#嘉立创EDA AI生态热身赛</span></div>
   </header>
@@ -213,7 +229,7 @@ def render_dashboard_html(
   </div>
 
   <section>
-    <h2>1. ESP32-S3 硅片与电气红线自动审计（8/8 规则）</h2>
+    <h2>1. ESP32-S3 硅片与电气红线自动审计（{pass_cnt}/{len(findings)} 规则）</h2>
     <div class="audit-grid">{"".join(audit_html)}</div>
   </section>
 

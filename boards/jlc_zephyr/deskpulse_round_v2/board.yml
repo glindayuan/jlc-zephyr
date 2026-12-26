@@ -1,0 +1,6 @@
+board:
+  name: deskpulse_round_v2
+  full_name: jlc-zephyr DeskPulse Round v2.0 (Ø58mm AI Voice Dial)
+  vendor: jlc_zephyr
+  socs:
+    - name: esp32s3

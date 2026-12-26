@@ -27,6 +27,7 @@ from jlc_zephyr.netlist import parse_enet  # noqa: E402
 from jlc_zephyr.rules import audit_netlist  # noqa: E402
 
 ENET_PATH = REPO_ROOT / "hardware" / "deskpulse-esp32s3" / "exports" / "deskpulse.enet"
+ENET_V2_PATH = REPO_ROOT / "hardware" / "deskpulse-round-v2" / "exports" / "deskpulse_v2.enet"
 
 
 class TestJlcZephyrPipeline(unittest.TestCase):
@@ -157,6 +158,49 @@ class TestJlcZephyrPipeline(unittest.TestCase):
         findings = audit_netlist(fault_model, "esp32s3")
         err_ids = {f.rule_id for f in findings if f.severity == "ERROR"}
         self.assertTrue({"HW-PSRAM-01", "HW-ADC-03", "HW-USBC-04", "HW-NET-07"}.issubset(err_ids), err_ids)
+
+    def test_round_v2_netlist_and_ten_rule_audio_ioexp_audit(self) -> None:
+        self.assertTrue(ENET_V2_PATH.exists(), f"Missing v2 netlist: {ENET_V2_PATH}")
+        m2 = parse_enet(ENET_V2_PATH)
+        self.assertEqual(len(m2.components), 68)
+        self.assertEqual(len(m2.nets), 52)
+        findings = audit_netlist(m2, "esp32s3")
+        self.assertEqual([f for f in findings if f.severity in ("ERROR", "WARN")], [])
+        rule_ids = {f.rule_id for f in findings}
+        self.assertTrue({"HW-AUDIO-09", "HW-MIC-10", "HW-IOEXP-11"}.issubset(rule_ids), rule_ids)
+
+    def test_round_v2_board_generation_and_ioexp_drift_detection(self) -> None:
+        m2 = parse_enet(ENET_V2_PATH)
+        tmp = Path(tempfile.mkdtemp(prefix="jlc_zephyr_v2_test_"))
+        try:
+            written = generate_zephyr_board(m2, tmp)
+            self.assertEqual(len(written), 7)
+            self.assertEqual(verify_board_against_netlist(m2, tmp), [])
+            # Mutate I2S_BCLK in pinctrl and TCA9534 BTN_BACK in dts -> both caught!
+            pinctrl = tmp / "deskpulse_round_v2-pinctrl.dtsi"
+            pinctrl.write_text(
+                pinctrl.read_text(encoding="utf-8").replace("I2S0_O_BCK_GPIO6", "I2S0_O_BCK_GPIO18"),
+                encoding="utf-8",
+            )
+            dts = tmp / "deskpulse_round_v2_esp32s3_procpu.dts"
+            dts.write_text(
+                dts.read_text(encoding="utf-8").replace("<&ioexp 7 GPIO_ACTIVE_LOW>", "<&ioexp 3 GPIO_ACTIVE_LOW>"),
+                encoding="utf-8",
+            )
+            drift = verify_board_against_netlist(m2, tmp)
+            self.assertEqual({d.signal for d in drift}, {"I2S_BCLK", "ioexp:BTN_BACK"})
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_round_v2_migration_and_dashboard(self) -> None:
+        m2 = parse_enet(ENET_V2_PATH)
+        p_rw = plan_migration(m2, "rw612")
+        self.assertEqual(p_rw.feasibility, "DROP_IN_COMPATIBLE")
+        self.assertTrue(any(r.domain == "I2S_AUDIO" for r in p_rw.remaps))
+        self.assertTrue(any(r.domain == "IOEXP" for r in p_rw.remaps))
+        html_doc = render_dashboard_html(m2, "esp32s3")
+        self.assertIn("HW-AUDIO-09", html_doc)
+        self.assertIn("HW-IOEXP-11", html_doc)
 
 
 if __name__ == "__main__":

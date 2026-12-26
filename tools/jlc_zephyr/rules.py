@@ -311,4 +311,103 @@ def audit_netlist(model: NetlistModel, mcu_id: str = "esp32s3") -> List[AuditFin
     else:
         findings.append(AuditFinding("HW-PWR-08", "PASS", "全电源轨去耦电容完整", "所有主要电源轨均配有对地滤波/去耦电容。", rail_caps))
 
+    # 9. I2S Class-D Speaker Amplifier (NS4168) Power Isolation & Pop-Free Boot Mute Check (v2.0+)
+    amp_comps = [
+        c for c in model.components.values()
+        if "NS4168" in (c.name + " " + c.manufacturer_part).upper()
+        or any(p.net == "AMP_CTRL" for p in c.pins.values())
+        and c.designator.startswith("U")
+        and c.designator != mcu.designator
+    ]
+    if amp_comps:
+        amp = amp_comps[0]
+        amp_issues = []
+        amp_ev = [f"功放={amp.designator}"]
+        vdd_nets = {p.net for p in amp.pins.values() if "VDD" in p.pin_name.upper() and p.net}
+        if "VBUS_5V" in vdd_nets:
+            amp_ev.append("VDD=VBUS_5V(独立5V供电)")
+        else:
+            amp_issues.append(f"{amp.designator} VDD 未接 VBUS_5V（当前 {sorted(vdd_nets)}），大音量易拉低 3V3 并干扰麦克风")
+        if "AMP_CTRL" in model.nets:
+            peers = model.components_on_net("AMP_CTRL")
+            has_pd = any(
+                p.designator.startswith("R")
+                and any(op.net == "GND" for op in model.components[p.designator].pins.values())
+                for p in peers
+            )
+            if has_pd:
+                amp_ev.append("AMP_CTRL=下拉静音防爆音")
+            else:
+                amp_issues.append("AMP_CTRL 缺少对地 10k 下拉电阻，上电复位瞬间易产生功放爆音")
+        if "SPK_P" in model.nets and "SPK_N" in model.nets:
+            amp_ev.append("差分喇叭输出=SPK_P/SPK_N")
+        else:
+            amp_issues.append("缺少完整的差分喇叭输出网络 SPK_P / SPK_N")
+        if amp_issues:
+            findings.append(AuditFinding("HW-AUDIO-09", "ERROR", "I2S 功放供电或防爆音设计缺陷", "; ".join(amp_issues), amp_issues))
+        else:
+            findings.append(AuditFinding("HW-AUDIO-09", "PASS", "I2S 功放独立 5V 供电与无爆音静音合规", "NS4168 独立取电 VBUS_5V 并配置 AMP_CTRL 下拉静音与差分输出。", amp_ev))
+
+    # 10. I2S Digital MEMS Microphone (MSM261S4030H0R) Strap & Bus Check (v2.0+)
+    mic_comps = [
+        c for c in model.components.values()
+        if "MSM261" in (c.name + " " + c.manufacturer_part).upper()
+        or (any(p.net == "I2S_MIC_SD" for p in c.pins.values()) and c.designator != mcu.designator)
+    ]
+    if mic_comps:
+        mic = mic_comps[0]
+        mic_issues = []
+        mic_ev = [f"麦克风={mic.designator}"]
+        lr_pins = [p for p in mic.pins.values() if "L/R" in p.pin_name.upper() or p.pin_number == "5"]
+        if lr_pins and lr_pins[0].net in ("GND", "3V3"):
+            mic_ev.append(f"L/R={lr_pins[0].net}({'左声道' if lr_pins[0].net == 'GND' else '右声道'})")
+        else:
+            mic_issues.append(f"{mic.designator} L/R 声道选择脚悬空")
+        en_pins = [p for p in mic.pins.values() if "CHIPEN" in p.pin_name.upper() or "EN" == p.pin_name.upper()]
+        if en_pins and en_pins[0].net not in ("3V3", "VCC", "VDD"):
+            mic_issues.append(f"{mic.designator} CHIPEN 未上拉至 3V3")
+        elif en_pins:
+            mic_ev.append(f"CHIPEN={en_pins[0].net}")
+        for req_net in ("I2S_BCLK", "I2S_WS", "I2S_MIC_SD"):
+            if req_net not in model.nets:
+                mic_issues.append(f"缺少麦克风 I2S 信号 {req_net}")
+        if mic_issues:
+            findings.append(AuditFinding("HW-MIC-10", "ERROR", "数字 MEMS 麦克风配置缺陷", "; ".join(mic_issues), mic_issues))
+        else:
+            findings.append(AuditFinding("HW-MIC-10", "PASS", "数字 I2S MEMS 麦克风声道与使能合规", "MSM261S4030H0R 声道固定、CHIPEN 使能及 I2S 三线连接完整。", mic_ev))
+
+    # 11. I2C GPIO Expander (TCA9534PWR) Address Strap & INT# Pull-up Check (v2.0+)
+    ioexp_comps = [
+        c for c in model.components.values()
+        if "TCA9534" in (c.name + " " + c.manufacturer_part).upper()
+        or "PCA9534" in (c.name + " " + c.manufacturer_part).upper()
+    ]
+    if ioexp_comps:
+        exp = ioexp_comps[0]
+        exp_issues = []
+        addr_bits = 0
+        for bit, pname in enumerate(("A0", "A1", "A2")):
+            p = next((pp for pp in exp.pins.values() if pp.pin_name.upper() == pname), None)
+            if not p or p.net not in ("GND", "3V3", "VCC", "VDD"):
+                exp_issues.append(f"{exp.designator}.{pname} 地址脚悬空，I2C 地址将不确定")
+            elif p.net in ("3V3", "VCC", "VDD"):
+                addr_bits |= (1 << bit)
+        i2c_addr = 0x20 | addr_bits
+        exp_ev = [f"{exp.designator} I2C地址=0x{i2c_addr:02x}"]
+        if "IOEXP_INT" in model.nets:
+            peers = model.components_on_net("IOEXP_INT")
+            has_pu = any(
+                p.designator.startswith("R")
+                and any(op.net in ("3V3", "VCC", "VDD") for op in model.components[p.designator].pins.values())
+                for p in peers
+            )
+            if has_pu:
+                exp_ev.append("INT#=带3V3上拉电阻")
+            else:
+                exp_issues.append("TCA9534 开漏中断脚 IOEXP_INT 缺少 3V3 上拉电阻")
+        if exp_issues:
+            findings.append(AuditFinding("HW-IOEXP-11", "ERROR", "I2C IO 扩展器地址或中断上拉缺陷", "; ".join(exp_issues), exp_issues))
+        else:
+            findings.append(AuditFinding("HW-IOEXP-11", "PASS", f"TCA9534 I2C 地址 (0x{i2c_addr:02x}) 与开漏中断上拉合规", "地址引脚全部固定，开漏 INT# 已配 10k 外部上拉。", exp_ev))
+
     return findings

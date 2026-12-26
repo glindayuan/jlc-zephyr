@@ -62,6 +62,10 @@ def _classify_signal(net: str, gpio: int) -> SignalRequirement:
         return SignalRequirement(net, gpio, "ADC", requires_adc=True)
     if "BUZZER" in u:
         return SignalRequirement(net, gpio, "PWM")
+    if u.startswith("I2S_") or u == "AMP_CTRL":
+        return SignalRequirement(net, gpio, "I2S_AUDIO")
+    if "IOEXP" in u:
+        return SignalRequirement(net, gpio, "IOEXP")
     if u.startswith("ENC_"):
         return SignalRequirement(net, gpio, "QDEC")
     return SignalRequirement(net, gpio, "GPIO")

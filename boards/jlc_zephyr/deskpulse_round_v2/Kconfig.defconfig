@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+if BOARD_DESKPULSE_ROUND_V2_ESP32S3_PROCPU
+
+config HEAP_MEM_POOL_ADD_SIZE_BOARD
+	int
+	default 65536 if WIFI
+	default 4096
+
+endif
