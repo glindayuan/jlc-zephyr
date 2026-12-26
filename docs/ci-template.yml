@@ -1,0 +1,33 @@
+name: jlc-zephyr Hardware-Software CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tools/tests -v
+
+      - name: Audit JLCEDA Pro netlist against ESP32-S3 hardware rules
+        run: |
+          PYTHONPATH=tools python3 -m jlc_zephyr audit \
+            --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
+            --mcu esp32s3
+
+      - name: Verify zero pin drift between JLCEDA netlist and Zephyr DeviceTree
+        run: |
+          PYTHONPATH=tools python3 -m jlc_zephyr verify-dts \
+            --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
+            --board-dir boards/jlc_zephyr/deskpulse_esp32s3
