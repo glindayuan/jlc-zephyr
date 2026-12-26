@@ -47,8 +47,9 @@
 | PCB 原生 DRC | `PCB_Drc.checkDetailed({ includeGroups: true })` | **`state: passed`, 8 大类全 `0` 错误** | [PCB1.epcb2](hardware/deskpulse-esp32s3/project/pcb/PCB1.epcb2) |
 | PCB 飞线连通率 | `PCB_Document.getRatlines()` | **`0` 飞线（100% 全通，1049 线 / 136 孔）** | [DeskPulse_ESP32S3_Gerber.zip](hardware/deskpulse-esp32s3/manufacturing/DeskPulse_ESP32S3_Gerber.zip) |
 | Gerber 边界与丝印 QA | `gerber_view.py` + `silk_check.py` | **实测 `60.00 × 45.01 mm`，底层丝印 0 撞焊盘，天线区全净空** | [gerber/](hardware/deskpulse-esp32s3/previews/gerber/) |
-| 硬件硅片红线审计 | `jlc-zephyr audit --mcu esp32s3` | **8/8 项 `PASS`，`0` ERROR / `0` WARN** | [pinout-and-bom-audit.md](docs/pinout-and-bom-audit.md) |
-| 原理图 ↔ DTS 一致性 | `jlc-zephyr verify-dts` + `unittest` | **6/6 单元测试通过，0 引脚漂移** | [ci_check.sh](scripts/ci_check.sh) |
+| 硬件硅片红线审计 | `jlc-zephyr audit --mcu esp32s3` | **8/8 项 `PASS`，故障注入夹具 4/4 精准拦截** | [pinout-and-bom-audit.md](docs/pinout-and-bom-audit.md) |
+| 原理图 ↔ DTS 一致性 | `jlc-zephyr verify-dts` + `unittest` | **8/8 单元测试通过，0 引脚漂移** | [ci_check.sh](scripts/ci_check.sh) |
+| 实机 CLI 同步 & 多模型基准 | `jlc-zephyr sync` + `grade_benchmark.py --live-eda` | **6/6 项实测 `100/100` PASS，0 残留会话** | [cross-model-eval.md](benchmarks/cross-model-eval.md) |
 
 ---
 
@@ -87,10 +88,26 @@ PYTHONPATH=tools python3 -m jlc_zephyr verify-dts \
   --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
   --board-dir boards/jlc_zephyr/deskpulse_esp32s3
 
-# 4. 一键生成跨 Wi-Fi MCU（ESP32-C6 / NXP RW612 / Nordic nRF5340+nRF7002）换芯迁移报告
+# 4. 一键生成跨 Wi-Fi MCU 迁移报告、目标板 Overlay 与离线交互式 HTML 仪表盘
 PYTHONPATH=tools python3 -m jlc_zephyr migrate \
   --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
-  --out-md docs/mcu-migration-report.md
+  --out-md docs/mcu-migration-report.md \
+  --emit-overlays samples/deskpulse_demo/boards
+
+PYTHONPATH=tools python3 -m jlc_zephyr dashboard \
+  --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
+  --mcu esp32s3 \
+  --out docs/deskpulse-dashboard.html
+
+# 5. 实机联动嘉立创EDA专业版 .eprj3 一键同步（需安装 lceda-pro v4.1.70+）
+PYTHONPATH=tools python3 -m jlc_zephyr sync \
+  --project hardware/deskpulse-esp32s3/project/DeskPulse_ESP32S3.eprj3 \
+  --netlist-out hardware/deskpulse-esp32s3/exports/deskpulse.enet \
+  --board-out boards/jlc_zephyr/deskpulse_esp32s3 \
+  --mcu esp32s3
+
+# 6. 运行 AI Agent 赛道跨模型客观评测（离线 80 分 / 含 --live-eda 满分 100 分）
+python3 benchmarks/grade_benchmark.py --model "your-vendor/model-name" --live-eda
 ```
 
 ---
@@ -99,8 +116,15 @@ PYTHONPATH=tools python3 -m jlc_zephyr migrate \
 
 ```text
 jlc-zephyr/
-├── scripts/ci_check.sh                      # 本地/CI 一键门禁：单元测试 + 硅片红线审计 + DTS 零漂移
+├── scripts/ci_check.sh                      # 本地/CI 一键门禁：8 项单元测试 + 硅片红线审计 + DTS 零漂移
+├── skills/jlc-zephyr/SKILL.md               # 跨厂商 AI Agent 赛道标准 Skill（适配 Gemini/Claude/GPT/DeepSeek/Qwen 等）
+├── benchmarks/
+│   ├── cross-model-eval.md                  # AI Agent 赛道 6 项跨模型客观评测规范与成绩表
+│   ├── grade_benchmark.py                   # 自动化评测与 JSON 成绩单生成脚本
+│   ├── fixtures/fault_injected_esp32s3.enet # 故障注入反例网表（PSRAM/ADC2/CC1/悬空网 4 错注入）
+│   └── results/                             # 实机评测成绩单 JSON（已含 Google Gemini 100/100 基线）
 ├── docs/
+│   ├── deskpulse-dashboard.html             # 离线零外链交互式硬件-软件协同仪表盘
 │   ├── ci-template.yml                      # GitHub Actions 工作流模板（复制到 .github/workflows/ 即可启用）
 │   ├── architecture.md                      # 系统架构、硬件分区与协同流水线
 │   ├── cli-guide.md                         # jlc-zephyr CLI 使用说明

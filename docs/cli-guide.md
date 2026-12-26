@@ -1,10 +1,22 @@
 # `jlc-zephyr` CLI 使用指南
 
-`jlc-zephyr` 是一个零外部 Python 依赖（仅依赖 Python 3.10+ 标准库）的命令行工具，直接读取 **嘉立创EDA专业版** 导出的 `.enet` 网表文件，打通 **硬件规则审计 → Zephyr Out-of-Tree Board 自动生成 → 原理图/设备树零漂移门禁 → 跨 Wi-Fi MCU 换芯迁移评估** 四个环节。
+`jlc-zephyr` 是一个零外部 Python 依赖（仅需 Python 3.10+ 标准库）的命令行工具，直接打通 **嘉立创EDA专业版（CLI / `.eprj3` / `.enet`） → 硬件硅片规则审计 → Zephyr Out-of-Tree Board 自动生成 → 零漂移门禁 → 跨 Wi-Fi MCU 换芯求解与 Overlay 自动合成 → 离线交互式 HTML 仪表盘** 全流程。
 
-## 1. 硬件电气规则审计（`audit`）
+## 1. 一键实机联动嘉立创EDA专业版（`sync`）
 
-针对目标 MCU 芯片手册红线（如 ESP32-S3 Octal PSRAM 保留脚、Strapping 脚上下拉、Wi-Fi ADC2 冲突、USB-C CC1/CC2 5.1k 下拉、I2C 上拉、蜂鸣器续流二极管、电源轨去耦、单端悬空网）执行确定性检查：
+自动检测本机 `lceda-pro` / `easyeda-pro`，无头打开 `.eprj3` → 校验原理图重叠与 PCB DRC/飞线 → 导出 `.enet` → 执行硅片红线审计 → 生成 Zephyr Board 并校验 0 引脚漂移 → 自动销毁临时会话：
+
+```bash
+PYTHONPATH=tools python3 -m jlc_zephyr sync \
+  --project hardware/deskpulse-esp32s3/project/DeskPulse_ESP32S3.eprj3 \
+  --netlist-out hardware/deskpulse-esp32s3/exports/deskpulse.enet \
+  --board-out boards/jlc_zephyr/deskpulse_esp32s3 \
+  --mcu esp32s3
+```
+
+## 2. 离线硅片电气红线审计（`audit`）
+
+针对目标 MCU 芯片手册红线（ESP32-S3 Octal PSRAM 保留脚、Strapping 脚上下拉、Wi-Fi ADC2 冲突、USB-C CC1/CC2 5.1k 下拉、I2C 上拉、蜂鸣器续流二极管、电源轨去耦、单端悬空网）执行确定性检查：
 
 ```bash
 PYTHONPATH=tools python3 -m jlc_zephyr audit \
@@ -12,39 +24,47 @@ PYTHONPATH=tools python3 -m jlc_zephyr audit \
   --mcu esp32s3
 ```
 
-## 2. 从原理图网表自动生成 Zephyr HWMv2 Board（`generate-board`）
-
-无需手抄引脚表，直接生成 100% 引脚对齐的 Zephyr Out-of-Tree Board（包含 `board.yml`、`board.cmake`、`Kconfig.*`、`*_defconfig`、`-pinctrl.dtsi` 与 `.dts`）：
+## 3. 自动生成 Zephyr HWMv2 Board 与零漂移门禁（`generate-board` / `verify-dts`）
 
 ```bash
 PYTHONPATH=tools python3 -m jlc_zephyr generate-board \
   --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
   --out boards/jlc_zephyr/deskpulse_esp32s3
-```
 
-## 3. 硬件-软件引脚一致性门禁（`verify-dts`）
-
-可集成至 GitHub Actions CI（已配置 `.github/workflows/ci.yml`）：只要改过原理图引脚但忘了同步更新 Zephyr `.dts` / `-pinctrl.dtsi`，立即报错阻断合并：
-
-```bash
 PYTHONPATH=tools python3 -m jlc_zephyr verify-dts \
   --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
   --board-dir boards/jlc_zephyr/deskpulse_esp32s3
 ```
 
-## 4. 跨 Wi-Fi MCU 换芯迁移分析（`migrate`）
-
-解析当前参考板的全部外设信号需求（29 路信号），自动求解映射到其他 Zephyr 主线 Wi-Fi 平台的引脚表，并给出总线共享、GPIO 缺口与 BOM 调整建议：
+## 4. 跨 Wi-Fi MCU 换芯求解与目标板 Overlay 自动合成（`migrate`）
 
 ```bash
 PYTHONPATH=tools python3 -m jlc_zephyr migrate \
   --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
   --targets esp32c6 rw612 nrf5340_nrf7002 \
-  --out-md docs/mcu-migration-report.md
+  --out-md docs/mcu-migration-report.md \
+  --emit-overlays samples/deskpulse_demo/boards
 ```
 
-## 5. 运行自动化单元测试
+## 5. 离线交互式 HTML 协同仪表盘与 BOM 基础库分析（`dashboard` / `pinout`）
 
 ```bash
-python3 -m unittest discover -s tools/tests -v
+PYTHONPATH=tools python3 -m jlc_zephyr dashboard \
+  --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
+  --mcu esp32s3 \
+  --out docs/deskpulse-dashboard.html
+
+PYTHONPATH=tools python3 -m jlc_zephyr pinout \
+  --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
+  --out-md docs/pinout-and-bom-audit.md
+```
+
+## 6. 一键本地门禁与跨模型 Benchmark 评分
+
+```bash
+# 本地完整门禁（8 项单元测试 + 硅片红线审计 + 0 漂移校验）
+bash scripts/ci_check.sh
+
+# AI Agent 赛道跨厂商模型客观评测（加 --live-eda 含实机 lceda-pro CLI 联动测试）
+python3 benchmarks/grade_benchmark.py --model "google/gemini-antigravity" --live-eda
 ```
