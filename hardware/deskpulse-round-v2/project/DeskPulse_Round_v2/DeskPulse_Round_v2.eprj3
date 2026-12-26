@@ -1,0 +1,96 @@
+{
+  "name": "DeskPulse_Round_v2",
+  "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "created_at": "2026-12-26 19:51:30",
+  "updated_at": "2026-12-26 19:51:30",
+  "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "content": "jlc-zephyr v2.0 Circular 56mm AI Voice Dial: ESP32-S3-WROOM-1 + 1.0mm 16P FPC Round QSPI Display + I2S Mic (MSM261) + 2.5W Class-D Amp (NS4168) + TCA9534 + 6 Buttons + EC11 + W25Q64 + SHT30 + ALS",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "e2295303f2f4012c",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "bd8234bcce4d1c07": {
+        "uuid": "bd8234bcce4d1c07",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "0c2b54382a91dad6": {
+        "uuid": "0c2b54382a91dad6",
+        "name": "Schematic1",
+        "board": "bd8234bcce4d1c07",
+        "source": "",
+        "version": "1798314736979",
+        "updateTime": 1798314736979
+      }
+    },
+    "sheets": {
+      "89a4292a0631fbe8": {
+        "uuid": "89a4292a0631fbe8",
+        "title": "P1",
+        "schematic_uuid": "0c2b54382a91dad6",
+        "zIndex": 1,
+        "source": "",
+        "version": "1798314736979",
+        "updateTime": 1798314736979
+      }
+    },
+    "pcbs": {
+      "fbb657a18f29379e": {
+        "uuid": "fbb657a18f29379e",
+        "title": "PCB1",
+        "board": "bd8234bcce4d1c07",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1798314774697",
+        "updateTime": 1798314774697
+      }
+    },
+    "panels": {
+      "05f4213c8f250f52": {
+        "uuid": "05f4213c8f250f52",
+        "title": "Panel1",
+        "zIndex": null
+      }
+    },
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "0819f05c4eef4c71ace90d822a990e87"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "e2295303f2f4012c",
+    "settings": {
+      "UNIVERSAL": {
+        "dataType": "UNIVERSAL",
+        "data": {
+          "allowLibRename": true,
+          "defaultNetName": true,
+          "wireMultipleNet": true,
+          "netFlagCrossLayerConnection": true,
+          "netLabelCrossPageConnection": true,
+          "busGenerateNetClass": true,
+          "relevanceDisplayRow": "SINGLE",
+          "relevanceBelongSchPage": "NAME",
+          "relevanceLocation": "ZONE",
+          "multipartCrossLayer": true,
+          "nonElectronicAddIntoBom": false,
+          "nonElectronicUpdatePcb": false
+        }
+      }
+    }
+  }
+}
