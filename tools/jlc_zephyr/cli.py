@@ -9,9 +9,10 @@ import sys
 from pathlib import Path
 
 from .bom_report import group_bom, render_pinout_markdown
+from .dashboard import write_dashboard
 from .dts_gen import generate_zephyr_board, verify_board_against_netlist
 from .eda_driver import sync_eprj3
-from .migrate import plan_migration, render_migration_markdown
+from .migrate import plan_migration, render_migration_markdown, render_target_overlay
 from .netlist import parse_enet
 from .rules import MCU_PROFILES, audit_netlist
 
@@ -40,7 +41,13 @@ def main(argv: list[str] | None = None) -> int:
     p_mig.add_argument("--netlist", required=True, help="Path to .enet file")
     p_mig.add_argument("--targets", nargs="+", default=["esp32c6", "rw612", "nrf5340_nrf7002"], help="Target MCU IDs")
     p_mig.add_argument("--out-md", help="Optional Markdown report output path")
+    p_mig.add_argument("--emit-overlays", help="Optional directory to auto-synthesize Zephyr target .overlay files")
     p_mig.add_argument("--json", action="store_true", help="Output JSON")
+
+    p_dash = sub.add_parser("dashboard", help="Generate self-contained offline interactive HTML dashboard")
+    p_dash.add_argument("--netlist", required=True, help="Path to .enet file")
+    p_dash.add_argument("--mcu", default="esp32s3", choices=sorted(MCU_PROFILES), help="Active MCU profile")
+    p_dash.add_argument("--out", required=True, help="Output HTML file path")
 
     p_pin = sub.add_parser("pinout", help="Extract full MCU pinout & JLCPCB Basic-part BOM analysis")
     p_pin.add_argument("--netlist", required=True, help="Path to .enet file")
@@ -133,11 +140,24 @@ def main(argv: list[str] | None = None) -> int:
             md = render_migration_markdown(plans)
             Path(args.out_md).write_text(md, encoding="utf-8")
             print(f"已写入跨 Wi-Fi MCU 迁移报告: {args.out_md}")
+        if args.emit_overlays:
+            ov_dir = Path(args.emit_overlays)
+            ov_dir.mkdir(parents=True, exist_ok=True)
+            for p in plans:
+                fname = p.target_zephyr_board.replace("/", "_") + ".overlay"
+                out_f = ov_dir / fname
+                out_f.write_text(render_target_overlay(p), encoding="utf-8")
+                print(f"已自动合成目标板 Overlay: {out_f}")
         if args.json:
             print(json.dumps([dataclasses.asdict(p) for p in plans], ensure_ascii=False, indent=2))
         else:
             for p in plans:
                 print(f"  ESP32-S3 -> {p.target_display_name}: {p.feasibility} ({p.mapped_count}/{p.total_signals} signals)")
+        return 0
+
+    if args.cmd == "dashboard":
+        out_p = write_dashboard(model, args.out, mcu_id=args.mcu)
+        print(f"已生成离线交互式硬件-软件协同仪表盘: {out_p}")
         return 0
 
     if args.cmd == "pinout":

@@ -1,9 +1,11 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
  *
- * Cross-Wi-Fi MCU Migration Overlay: NXP FRDM-RW612 (Arm Cortex-M33 260MHz + Wi-Fi 6 Dual-Band)
- * Generated from jlc-zephyr migration solver (29/29 signals DROP_IN_COMPATIBLE).
- * Notice: samples/deskpulse_demo/src/main.c compiles with ZERO C-code changes!
+ * AUTO-SYNTHESIZED BY jlc-zephyr migrate FROM REAL SCHEMATIC NETLIST
+ * Migration: esp32s3 -> NXP RW612 (Tri-Radio Wi-Fi 6) (frdm_rw612)
+ * Feasibility: DROP_IN_COMPATIBLE (29/29 signals)
+ * Key Deltas:
+ *   - 无需裁剪外设或合并总线，所有 29 路信号与 QSPI/PSRAM 能力 1:1 平移。
  */
 
 #include <zephyr/dt-bindings/input/input-event-codes.h>

@@ -12,12 +12,17 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 
 from jlc_zephyr.bom_report import group_bom, render_pinout_markdown  # noqa: E402
+from jlc_zephyr.dashboard import render_dashboard_html  # noqa: E402
 from jlc_zephyr.dts_gen import (  # noqa: E402
     extract_signal_gpios,
     generate_zephyr_board,
     verify_board_against_netlist,
 )
-from jlc_zephyr.migrate import plan_migration, render_migration_markdown  # noqa: E402
+from jlc_zephyr.migrate import (  # noqa: E402
+    plan_migration,
+    render_migration_markdown,
+    render_target_overlay,
+)
 from jlc_zephyr.netlist import parse_enet  # noqa: E402
 from jlc_zephyr.rules import audit_netlist  # noqa: E402
 
@@ -125,6 +130,24 @@ class TestJlcZephyrPipeline(unittest.TestCase):
         md = render_pinout_markdown(self.model)
         self.assertIn("ESP32-S3-WROOM-1-N16R8", md)
         self.assertIn("C2913202", md)
+
+    def test_programmatic_overlay_synthesis_and_dashboard(self) -> None:
+        for target_id, expected_bus in [
+            ("esp32c6", "&spi2"),
+            ("rw612", "&flexcomm1"),
+            ("nrf5340_nrf7002", "&spi4"),
+        ]:
+            plan = plan_migration(self.model, target_id)
+            ov = render_target_overlay(plan)
+            self.assertIn("AUTO-SYNTHESIZED BY jlc-zephyr migrate", ov)
+            self.assertIn(expected_bus, ov)
+            self.assertIn("sensirion,sht3xd", ov)
+            self.assertIn("jedec,spi-nor", ov)
+        html_doc = render_dashboard_html(self.model, "esp32s3")
+        self.assertIn("<!DOCTYPE html>", html_doc)
+        self.assertIn("DeskPulse ESP32-S3", html_doc)
+        self.assertIn("HW-PSRAM-01", html_doc)
+        self.assertIn("NXP RW612", html_doc)
 
 
 if __name__ == "__main__":

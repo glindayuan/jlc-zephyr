@@ -286,3 +286,110 @@ def render_migration_markdown(plans: List[MigrationPlan]) -> str:
             lines.append(f"| `{r.net}` | `{r.domain}` | `{r.source_gpio}` | `{r.target_pin}` | `{r.status}` | {r.note} |")
 
     return "\n".join(lines) + "\n"
+
+
+def _gpio_num_from_label(pin_str: str) -> Optional[int]:
+    if pin_str.startswith("GPIO") and pin_str[4:].isdigit():
+        return int(pin_str[4:])
+    return None
+
+
+def render_target_overlay(plan: MigrationPlan) -> str:
+    """Programmatically synthesize a Zephyr .overlay directly from solved MigrationPlan remaps."""
+    pin_by_net: Dict[str, Optional[int]] = {
+        r.net: _gpio_num_from_label(r.target_pin) for r in plan.remaps
+    }
+    prof = MCU_PROFILES[plan.target_mcu]
+
+    def g(net: str, fallback: int = 0) -> int:
+        val = pin_by_net.get(net)
+        return val if val is not None else fallback
+
+    if plan.target_mcu == "rw612":
+        gpio_ctrl, i2c_node, spi_node = "hsgpio0", "flexcomm2", "flexcomm1"
+    elif plan.target_mcu == "nrf5340_nrf7002":
+        gpio_ctrl, i2c_node, spi_node = "gpio0", "i2c1", "spi4"
+    else:
+        gpio_ctrl, i2c_node, spi_node = "gpio0", "i2c0", "spi2"
+
+    def bank_pin(num: int) -> str:
+        if plan.target_mcu == "nrf5340_nrf7002" and num >= 32:
+            return f"&gpio1 {num - 32}"
+        return f"&{gpio_ctrl} {num}"
+
+    cs_lines = f"\tcs-gpios = <{bank_pin(g('FLASH_CS'))} GPIO_ACTIVE_LOW>;"
+    if prof.gp_spi_controllers < 2:
+        cs_lines = (
+            f"\tcs-gpios = <{bank_pin(g('FLASH_CS'))} GPIO_ACTIVE_LOW>,\n"
+            f"\t\t   <{bank_pin(g('LCD_CS'))} GPIO_ACTIVE_LOW>;"
+        )
+
+    deltas_comment = "\n".join(f" *   - {d}" for d in plan.hardware_deltas)
+    return f"""/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * AUTO-SYNTHESIZED BY jlc-zephyr migrate FROM REAL SCHEMATIC NETLIST
+ * Migration: {plan.source_mcu} -> {prof.display_name} ({plan.target_zephyr_board})
+ * Feasibility: {plan.feasibility} ({plan.mapped_count}/{plan.total_signals} signals)
+ * Key Deltas:
+{deltas_comment}
+ */
+
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+
+/ {{
+\taliases {{
+\t\tambient-temp0 = &sht30;
+\t\tqdec0 = &ec11_encoder;
+\t\tspi-flash0 = &w25q64;
+\t}};
+
+\tlcd_power_reg: lcd-power-regulator {{
+\t\tcompatible = "regulator-fixed";
+\t\tregulator-name = "lcd_3v3_1v8_rail";
+\t\tenable-gpios = <{bank_pin(g("LCD_PWR_EN"))} GPIO_ACTIVE_LOW>;
+\t\tstartup-delay-us = <5000>;
+\t\tregulator-boot-on;
+\t}};
+
+\tec11_encoder: qdec {{
+\t\tcompatible = "gpio-qdec";
+\t\tgpios = <{bank_pin(g("ENC_A"))} (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>,
+\t\t\t<{bank_pin(g("ENC_B"))} (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+\t\tsteps-per-period = <4>;
+\t\tzephyr,axis = <INPUT_REL_WHEEL>;
+\t\tsample-time-us = <2000>;
+\t\tidle-timeout-ms = <200>;
+\t}};
+}};
+
+&{i2c_node} {{
+\tstatus = "okay";
+
+\tsht30: sht3xd@44 {{
+\t\tcompatible = "sensirion,sht3xd";
+\t\treg = <0x44>;
+\t}};
+
+\ttouch_cst816: cst816s@15 {{
+\t\tcompatible = "hynitron,cst816s";
+\t\treg = <0x15>;
+\t\tirq-gpios = <{bank_pin(g("TP_INT"))} (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+\t\trst-gpios = <{bank_pin(g("TP_RST"))} GPIO_ACTIVE_LOW>;
+\t}};
+}};
+
+&{spi_node} {{
+\tstatus = "okay";
+{cs_lines}
+
+\tw25q64: w25q64jv@0 {{
+\t\tcompatible = "jedec,spi-nor";
+\t\treg = <0>;
+\t\tspi-max-frequency = <40000000>;
+\t\tsize = <0x4000000>;
+\t\tjedec-id = [ef 40 17];
+\t}};
+}};
+"""
+
