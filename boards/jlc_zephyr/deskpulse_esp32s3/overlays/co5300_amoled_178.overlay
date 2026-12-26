@@ -1,0 +1,25 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Display Overlay: 1.78" 368x448 or 1.43" 466x466 QSPI AMOLED (CO5300 + CST820/FT3168)
+ * Connects directly to DeskPulse ESP32-S3 J2 (2x8P):
+ *   LCD_3V3 (VCI) + LCD_1V8 (IOVCC via ME6211 U6) + QSPI (SCK/D0/D1/D2/D3/CS) + TE/RST + I2C Touch
+ */
+
+&mipi_dbi_lcd {
+	co5300_amoled: co5300@0 {
+		compatible = "chipone,co5300";
+		reg = <0>;
+		mipi-max-frequency = <40000000>;
+		width = <368>;
+		height = <448>;
+		mipi-mode = "MIPI_DBI_MODE_SPI_4WIRE";
+		status = "okay";
+	};
+};
+
+/ {
+	chosen {
+		zephyr,display = &co5300_amoled;
+	};
+};

@@ -1,0 +1,64 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Cross-Wi-Fi MCU Migration Overlay: NXP FRDM-RW612 (Arm Cortex-M33 260MHz + Wi-Fi 6 Dual-Band)
+ * Generated from jlc-zephyr migration solver (29/29 signals DROP_IN_COMPATIBLE).
+ * Notice: samples/deskpulse_demo/src/main.c compiles with ZERO C-code changes!
+ */
+
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+
+/ {
+	aliases {
+		ambient-temp0 = &sht30;
+		qdec0 = &ec11_encoder;
+		spi-flash0 = &w25q64;
+	};
+
+	lcd_power_reg: lcd-power-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "lcd_3v3_1v8_rail";
+		enable-gpios = <&hsgpio0 25 GPIO_ACTIVE_LOW>;
+		startup-delay-us = <5000>;
+		regulator-boot-on;
+	};
+
+	ec11_encoder: qdec {
+		compatible = "gpio-qdec";
+		gpios = <&hsgpio0 9 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>,
+			<&hsgpio0 10 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		steps-per-period = <4>;
+		zephyr,axis = <INPUT_REL_WHEEL>;
+		sample-time-us = <2000>;
+		idle-timeout-ms = <200>;
+	};
+};
+
+&flexcomm2 {
+	status = "okay";
+
+	sht30: sht3xd@44 {
+		compatible = "sensirion,sht3xd";
+		reg = <0x44>;
+	};
+
+	touch_cst816: cst816s@15 {
+		compatible = "hynitron,cst816s";
+		reg = <0x15>;
+		irq-gpios = <&hsgpio0 23 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		rst-gpios = <&hsgpio0 24 GPIO_ACTIVE_LOW>;
+	};
+};
+
+&flexcomm1 {
+	status = "okay";
+	cs-gpios = <&hsgpio0 12 GPIO_ACTIVE_LOW>;
+
+	w25q64: w25q64jv@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <40000000>;
+		size = <0x4000000>;
+		jedec-id = [ef 40 17];
+	};
+};

@@ -1,0 +1,68 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Cross-Wi-Fi MCU Migration Overlay: ESP32-C6-WROOM-1-N8 (RISC-V 160MHz + Wi-Fi 6 + Thread)
+ * Mitigation Option A applied from jlc-zephyr migrate:
+ *   - Share single GP-SPI2 between W25Q64 (@0, CS=GPIO22) and 4-wire SPI Display (@1, CS=GPIO3)
+ *   - Drop QSPI D2/D3 (4-wire MIPI-DBI SPI mode)
+ *   - Use native USB-Serial/JTAG console to recover UART0 pins (+2 GPIOs => fits 24-GPIO budget!)
+ */
+
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+
+/ {
+	aliases {
+		ambient-temp0 = &sht30;
+		qdec0 = &ec11_encoder;
+		spi-flash0 = &w25q64;
+	};
+
+	lcd_power_reg: lcd-power-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "lcd_3v3_1v8_rail";
+		enable-gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
+		startup-delay-us = <5000>;
+		regulator-boot-on;
+	};
+
+	ec11_encoder: qdec {
+		compatible = "gpio-qdec";
+		gpios = <&gpio0 19 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>,
+			<&gpio0 20 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		steps-per-period = <4>;
+		zephyr,axis = <INPUT_REL_WHEEL>;
+		sample-time-us = <2000>;
+		idle-timeout-ms = <200>;
+	};
+};
+
+&i2c0 {
+	status = "okay";
+
+	sht30: sht3xd@44 {
+		compatible = "sensirion,sht3xd";
+		reg = <0x44>;
+	};
+
+	touch_cst816: cst816s@15 {
+		compatible = "hynitron,cst816s";
+		reg = <0x15>;
+		irq-gpios = <&gpio0 6 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		rst-gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
+	};
+};
+
+/* Shared single GP-SPI2 controller with dual chip-selects (Flash @0 + Display @1) */
+&spi2 {
+	status = "okay";
+	cs-gpios = <&gpio0 22 GPIO_ACTIVE_LOW>,
+		   <&gpio0 3 GPIO_ACTIVE_LOW>;
+
+	w25q64: w25q64jv@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <40000000>;
+		size = <0x4000000>;
+		jedec-id = [ef 40 17];
+	};
+};

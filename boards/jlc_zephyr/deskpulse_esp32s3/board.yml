@@ -1,0 +1,6 @@
+board:
+  name: deskpulse_esp32s3
+  full_name: jlc-zephyr DeskPulse ESP32-S3 v1.0
+  vendor: jlc_zephyr
+  socs:
+    - name: esp32s3

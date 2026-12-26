@@ -1,0 +1,131 @@
+"""End-to-end unit tests for jlc-zephyr against the real DeskPulse ESP32-S3 .enet netlist."""
+
+from __future__ import annotations
+
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+import sys
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+
+from jlc_zephyr.bom_report import group_bom, render_pinout_markdown  # noqa: E402
+from jlc_zephyr.dts_gen import (  # noqa: E402
+    extract_signal_gpios,
+    generate_zephyr_board,
+    verify_board_against_netlist,
+)
+from jlc_zephyr.migrate import plan_migration, render_migration_markdown  # noqa: E402
+from jlc_zephyr.netlist import parse_enet  # noqa: E402
+from jlc_zephyr.rules import audit_netlist  # noqa: E402
+
+ENET_PATH = REPO_ROOT / "hardware" / "deskpulse-esp32s3" / "exports" / "deskpulse.enet"
+
+
+class TestJlcZephyrPipeline(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        assert ENET_PATH.exists(), f"Missing real netlist fixture: {ENET_PATH}"
+        cls.model = parse_enet(ENET_PATH)
+
+    def test_netlist_counts_and_mcu_detection(self) -> None:
+        self.assertEqual(len(self.model.components), 55)
+        self.assertEqual(len(self.model.nets), 43)
+        mcu = self.model.find_mcu()
+        self.assertIsNotNone(mcu)
+        self.assertEqual(mcu.designator, "U1")
+        self.assertEqual(mcu.lcsc_part, "C2913202")
+
+    def test_esp32s3_hardware_audit_passes_zero_errors(self) -> None:
+        findings = audit_netlist(self.model, "esp32s3")
+        errors = [f for f in findings if f.severity == "ERROR"]
+        warns = [f for f in findings if f.severity == "WARN"]
+        self.assertEqual(errors, [], f"Unexpected ERROR findings: {errors}")
+        self.assertEqual(warns, [], f"Unexpected WARN findings: {warns}")
+        self.assertGreaterEqual(len(findings), 8)
+
+    def test_signal_extraction_matches_design_spec(self) -> None:
+        sig = extract_signal_gpios(self.model)
+        self.assertEqual(sig["ADC_LIGHT"], 1)
+        self.assertEqual(sig["USER_LED"], 2)
+        self.assertEqual(sig["I2C_SDA"], 4)
+        self.assertEqual(sig["I2C_SCL"], 5)
+        self.assertEqual(sig["BUZZER_PWM"], 6)
+        self.assertEqual(sig["ENC_A"], 7)
+        self.assertEqual(sig["ENC_B"], 8)
+        self.assertEqual(sig["ENC_SW"], 9)
+        self.assertEqual(sig["FLASH_CS"], 10)
+        self.assertEqual(sig["FLASH_MOSI"], 11)
+        self.assertEqual(sig["FLASH_SCK"], 12)
+        self.assertEqual(sig["FLASH_MISO"], 13)
+        self.assertEqual(sig["USB_DM"], 19)
+        self.assertEqual(sig["USB_DP"], 20)
+        self.assertEqual(sig["LCD_SCK"], 21)
+        self.assertEqual(sig["LCD_D0"], 47)
+        self.assertEqual(sig["LCD_D1"], 48)
+        self.assertEqual(sig["LCD_D2"], 38)
+        self.assertEqual(sig["LCD_D3"], 39)
+        self.assertEqual(sig["LCD_PWR_EN"], 42)
+        self.assertEqual(sig["UART0_TX"], 43)
+        self.assertEqual(sig["UART0_RX"], 44)
+        # Octal PSRAM pins must never appear in mapped signals
+        for reserved in (35, 36, 37):
+            self.assertNotIn(reserved, sig.values())
+
+    def test_generate_board_and_drift_detection(self) -> None:
+        tmp = Path(tempfile.mkdtemp(prefix="jlc_zephyr_test_"))
+        try:
+            written = generate_zephyr_board(self.model, tmp)
+            self.assertEqual(len(written), 7)
+            # 1. Exact generated board must report 0 drift
+            issues = verify_board_against_netlist(self.model, tmp)
+            self.assertEqual(issues, [])
+            # 2. Mutate I2C_SDA in pinctrl and verify drift detector catches it!
+            pinctrl = tmp / "deskpulse_esp32s3-pinctrl.dtsi"
+            pinctrl.write_text(
+                pinctrl.read_text(encoding="utf-8").replace("I2C0_SDA_GPIO4", "I2C0_SDA_GPIO17"),
+                encoding="utf-8",
+            )
+            drift = verify_board_against_netlist(self.model, tmp)
+            self.assertEqual(len(drift), 1)
+            self.assertEqual(drift[0].signal, "I2C_SDA")
+            self.assertEqual(drift[0].expected_gpio, 4)
+            self.assertEqual(drift[0].actual_in_dts, "17")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_cross_wifi_mcu_migration_solver(self) -> None:
+        p_c6 = plan_migration(self.model, "esp32c6")
+        # ESP32-C6 has 24 usable GPIOs vs 29 board signals (25 after QSPI drop + SPI2 share => 1-pin deficit)
+        self.assertEqual(p_c6.feasibility, "NEEDS_IO_MITIGATION")
+        self.assertTrue(any(r.status == "SHARED_BUS" for r in p_c6.remaps))
+        self.assertTrue(any("缺口 1 路" in d for d in p_c6.hardware_deltas))
+
+        p_rw = plan_migration(self.model, "rw612")
+        self.assertEqual(p_rw.feasibility, "DROP_IN_COMPATIBLE")
+        self.assertEqual(p_rw.mapped_count, p_rw.total_signals)
+
+        p_nrf = plan_migration(self.model, "nrf5340_nrf7002")
+        self.assertEqual(p_nrf.feasibility, "COMPATIBLE_WITH_BUS_SHARING")
+        self.assertEqual(p_nrf.mapped_count, p_nrf.total_signals)
+
+        md = render_migration_markdown([p_c6, p_rw, p_nrf])
+        self.assertIn("ESP32-C6-WROOM-1-N8", md)
+        self.assertIn("NXP RW612", md)
+        self.assertIn("Nordic nRF5340", md)
+
+    def test_bom_grouping_and_pinout_report(self) -> None:
+        rows = group_bom(self.model)
+        self.assertEqual(len(rows), 24)
+        self.assertEqual(sum(int(r["qty"]) for r in rows), 55)
+        basic_qty = sum(int(r["qty"]) for r in rows if r["smt_tier"] == "Basic")
+        self.assertGreaterEqual(basic_qty, 40)
+        md = render_pinout_markdown(self.model)
+        self.assertIn("ESP32-S3-WROOM-1-N16R8", md)
+        self.assertIn("C2913202", md)
+
+
+if __name__ == "__main__":
+    unittest.main()
