@@ -7,6 +7,14 @@
 自动检测本机 `lceda-pro` / `easyeda-pro`，无头打开 `.eprj3` → 校验原理图重叠与 PCB DRC/飞线 → 导出 `.enet` → 执行硅片红线审计 → 生成 Zephyr Board 并校验 0 引脚漂移 → 自动销毁临时会话：
 
 ```bash
+# 旗舰 v2.0 圆形 AI 语音旋钮（Ø 58.0 mm）
+PYTHONPATH=tools python3 -m jlc_zephyr sync \
+  --project hardware/deskpulse-round-v2/project/DeskPulse_Round_v2/DeskPulse_Round_v2.eprj3 \
+  --netlist-out hardware/deskpulse-round-v2/exports/deskpulse_v2.enet \
+  --board-out boards/jlc_zephyr/deskpulse_round_v2 \
+  --mcu esp32s3
+
+# 基线 v1.0 矩形开发板（60 × 45 mm）
 PYTHONPATH=tools python3 -m jlc_zephyr sync \
   --project hardware/deskpulse-esp32s3/project/DeskPulse_ESP32S3.eprj3 \
   --netlist-out hardware/deskpulse-esp32s3/exports/deskpulse.enet \
@@ -14,13 +22,13 @@ PYTHONPATH=tools python3 -m jlc_zephyr sync \
   --mcu esp32s3
 ```
 
-## 2. 离线硅片电气红线审计（`audit`）
+## 2. 离线硅片、音频与 IO 扩展红线审计（`audit`）
 
-针对目标 MCU 芯片手册红线（ESP32-S3 Octal PSRAM 保留脚、Strapping 脚上下拉、Wi-Fi ADC2 冲突、USB-C CC1/CC2 5.1k 下拉、I2C 上拉、蜂鸣器续流二极管、电源轨去耦、单端悬空网）执行确定性检查：
+针对目标 MCU 芯片手册红线（ESP32-S3 Octal PSRAM 保留脚、Strapping 脚上下拉、Wi-Fi ADC2 冲突、USB-C CC1/CC2 5.1k 下拉、I2C 上拉、蜂鸣器续流二极管、电源轨去耦、单端悬空网、**NS4168 功放 5V 独立供电与无爆音下拉静音、MSM261S4030H0R I2S 麦声道固定与使能、TCA9534 地址固定与开漏 INT# 上拉**）执行确定性检查：
 
 ```bash
 PYTHONPATH=tools python3 -m jlc_zephyr audit \
-  --netlist hardware/deskpulse-esp32s3/exports/deskpulse.enet \
+  --netlist hardware/deskpulse-round-v2/exports/deskpulse_v2.enet \
   --mcu esp32s3
 ```
 
@@ -62,7 +70,7 @@ PYTHONPATH=tools python3 -m jlc_zephyr pinout \
 ## 6. 一键本地门禁与跨模型 Benchmark 评分
 
 ```bash
-# 本地完整门禁（8 项单元测试 + 硅片红线审计 + 0 漂移校验）
+# 本地完整门禁（11 项单元测试 + 双代硬件硅片/音频审计 + 双代 DTS 零漂移校验）
 bash scripts/ci_check.sh
 
 # AI Agent 赛道跨厂商模型客观评测（加 --live-eda 含实机 lceda-pro CLI 联动测试）
