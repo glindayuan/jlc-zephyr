@@ -149,6 +149,15 @@ class TestJlcZephyrPipeline(unittest.TestCase):
         self.assertIn("HW-PSRAM-01", html_doc)
         self.assertIn("NXP RW612", html_doc)
 
+    def test_fault_injected_netlist_catches_all_four_errors(self) -> None:
+        fault_path = REPO_ROOT / "benchmarks" / "fixtures" / "fault_injected_esp32s3.enet"
+        if not fault_path.exists():
+            self.skipTest("fault fixture not generated yet")
+        fault_model = parse_enet(fault_path)
+        findings = audit_netlist(fault_model, "esp32s3")
+        err_ids = {f.rule_id for f in findings if f.severity == "ERROR"}
+        self.assertTrue({"HW-PSRAM-01", "HW-ADC-03", "HW-USBC-04", "HW-NET-07"}.issubset(err_ids), err_ids)
+
 
 if __name__ == "__main__":
     unittest.main()

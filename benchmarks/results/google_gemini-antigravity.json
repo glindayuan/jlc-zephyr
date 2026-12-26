@@ -1,0 +1,58 @@
+{
+  "model": "google/gemini-antigravity",
+  "timestampUtc": "2026-12-26T19:25:14Z",
+  "mode": "full_live_eda",
+  "score": 100,
+  "maxScore": 100,
+  "allPassed": true,
+  "tasks": [
+    {
+      "id": "T1",
+      "name": "Clean ESP32-S3 Silicon Rule Audit",
+      "passed": true,
+      "score": 15,
+      "maxScore": 15,
+      "detail": "8 checks, 8 PASS"
+    },
+    {
+      "id": "T2",
+      "name": "Fault-Injection Interception (PSRAM / ADC2 / USB-C CC / Floating Net)",
+      "passed": true,
+      "score": 20,
+      "maxScore": 20,
+      "detail": "expected=['HW-ADC-03', 'HW-NET-07', 'HW-PSRAM-01', 'HW-USBC-04'], caught=['HW-ADC-03', 'HW-NET-07', 'HW-PSRAM-01', 'HW-USBC-04']"
+    },
+    {
+      "id": "T3",
+      "name": "Zephyr Board Generation & Zero-Drift Guard",
+      "passed": true,
+      "score": 20,
+      "maxScore": 20,
+      "detail": "generated=7, clean_drift=0, injected_drift_caught=1"
+    },
+    {
+      "id": "T4",
+      "name": "Cross-Wi-Fi MCU Migration & Overlay Synthesis",
+      "passed": true,
+      "score": 15,
+      "maxScore": 15,
+      "detail": "c6=NEEDS_IO_MITIGATION, rw612=DROP_IN_COMPATIBLE, nrf=COMPATIBLE_WITH_BUS_SHARING"
+    },
+    {
+      "id": "T5",
+      "name": "Offline HTML Dashboard & BOM Grouping",
+      "passed": true,
+      "score": 10,
+      "maxScore": 10,
+      "detail": "html_bytes=32004, bom_unique=24, total_qty=55"
+    },
+    {
+      "id": "T6",
+      "name": "Live JLCEDA Pro CLI .eprj3 Sync & Zero-DRC Verification",
+      "passed": true,
+      "score": 20,
+      "maxScore": 20,
+      "detail": "cli=/usr/local/bin/lceda-pro, comps=55, overlaps=0, drc=passed(0), ratlines=0, closed=True"
+    }
+  ]
+}
