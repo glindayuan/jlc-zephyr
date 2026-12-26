@@ -1,0 +1,11 @@
+# Python / Node / OS / Editor scratch
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+node_modules/
+.DS_Store
+*.log
+*.tmp
+tmp/
+.cache/
