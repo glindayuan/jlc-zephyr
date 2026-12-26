@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .bom_report import group_bom, render_pinout_markdown
 from .dts_gen import generate_zephyr_board, verify_board_against_netlist
+from .eda_driver import sync_eprj3
 from .migrate import plan_migration, render_migration_markdown
 from .netlist import parse_enet
 from .rules import MCU_PROFILES, audit_netlist
@@ -46,7 +47,53 @@ def main(argv: list[str] | None = None) -> int:
     p_pin.add_argument("--out-md", help="Optional Markdown output path")
     p_pin.add_argument("--json", action="store_true", help="Output grouped BOM JSON")
 
+    p_sync = sub.add_parser("sync", help="Live JLCEDA Pro CLI sync: .eprj3 -> .enet + PCB DRC + Audit + Zephyr Board")
+    p_sync.add_argument("--project", required=True, help="Path to local .eprj3 project file")
+    p_sync.add_argument("--netlist-out", required=True, help="Where to save exported .enet netlist")
+    p_sync.add_argument("--board-out", help="Optional Zephyr board directory to regenerate")
+    p_sync.add_argument("--mcu", default="esp32s3", choices=sorted(MCU_PROFILES), help="Active MCU profile")
+    p_sync.add_argument("--cli", help="Optional lceda-pro / easyeda-pro executable override")
+    p_sync.add_argument("--skip-pcb-drc", action="store_true", help="Skip PCB DRC & ratlines check")
+    p_sync.add_argument("--json", action="store_true", help="Output structured JSON summary")
+
     args = parser.parse_args(argv)
+
+    if args.cmd == "sync":
+        res = sync_eprj3(
+            args.project,
+            args.netlist_out,
+            cli_override=args.cli,
+            check_pcb_drc=not args.skip_pcb_drc,
+        )
+        model = parse_enet(res.netlist_path)
+        findings = audit_netlist(model, args.mcu)
+        errors = [f for f in findings if f.severity == "ERROR"]
+        board_files = []
+        drift = []
+        if args.board_out:
+            board_files = [str(p) for p in generate_zephyr_board(model, args.board_out)]
+            drift = [dataclasses.asdict(d) for d in verify_board_against_netlist(model, args.board_out)]
+        payload = {
+            "edaSync": dataclasses.asdict(res),
+            "auditTotal": len(findings),
+            "auditErrors": len(errors),
+            "boardFiles": board_files,
+            "dtsDriftCount": len(drift),
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"[jlc-zephyr sync] CLI: {res.cli_executable}")
+            print(f"  原理图: {res.schematic_components} 器件, {len(model.nets)} 网络, 重叠={res.schematic_overlaps}")
+            if res.pcb_drc_state is not None:
+                print(f"  PCB 复核: DRC={res.pcb_drc_state} (错误={res.pcb_drc_errors}), 飞线={res.pcb_ratlines}")
+            print(f"  硅片红线审计 [{args.mcu}]: {len(findings)} 项检查, {len(errors)} 个 ERROR")
+            if args.board_out:
+                print(f"  Zephyr Board: 生成 {len(board_files)} 个文件, 引脚漂移={len(drift)}")
+            print(f"  会话清理: session_closed={res.session_closed}")
+        failed = bool(errors or drift or res.schematic_overlaps > 0 or (res.pcb_drc_errors or 0) > 0 or (res.pcb_ratlines or 0) > 0)
+        return 1 if failed else 0
+
     model = parse_enet(args.netlist)
 
     if args.cmd == "audit":
